@@ -325,3 +325,92 @@ def test_integrated_colab_checkpoint_inference_and_gradcam() -> None:
     assert (cam_out.width, cam_out.height) == (320, 256)
     assert np.isfinite(cam_out.heatmap_normalized).all()
     assert "NOT precise anatomical lesion segmentation" in disclaimer
+
+
+def test_swin_tiny_initialization_forward_shape_and_strict_validation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.ml import models as ml_models
+    from torchvision.models import Swin_T_Weights
+    from torchvision.models import swin_t as tv_swin_t
+
+    # Non-pretrained initialization & forward output shape (N, 14)
+    swin_random = SwinTransformerCXR(num_classes=len(CXR_LABELS), use_imagenet_init=False)
+    assert swin_random.architecture_name == "swin_t"
+    assert swin_random.backbone.head.out_features == len(CXR_LABELS)
+    total_params = sum(p.numel() for p in swin_random.parameters())
+    trainable_params = sum(p.numel() for p in swin_random.parameters() if p.requires_grad)
+    assert total_params > 20_000_000
+    assert trainable_params == total_params
+
+    logits = swin_random(torch.randn(2, 3, 224, 224))
+    assert logits.shape == (2, len(CXR_LABELS))
+    assert torch.isfinite(logits).all()
+
+    # Verify ImageNet initialization requests Swin_T_Weights.DEFAULT cleanly without network download
+    seen_weights: list[object] = []
+
+    def _fake_tv_swin_t(*, weights=None):  # type: ignore[no-untyped-def]
+        seen_weights.append(weights)
+        return tv_swin_t(weights=None)
+
+    monkeypatch.setattr(ml_models, "swin_t", _fake_tv_swin_t)
+    swin_imagenet = SwinTransformerCXR(num_classes=len(CXR_LABELS), use_imagenet_init=True)
+    assert seen_weights == [Swin_T_Weights.DEFAULT]
+    assert swin_imagenet.backbone.head.out_features == len(CXR_LABELS)
+
+    # Strict checkpoint loading & canonical label validation for Swin-T
+    settings = _base_settings(tmp_path, runtime_mode="strict")
+    torch.save(
+        {
+            "architecture": "swin_t",
+            "model_version": "swin_t-cxr-v1.0.0-unit",
+            "trained_for_cxr": True,
+            "pretrained_imagenet_only": False,
+            "training_dataset": "CheXpert-v1.0-small",
+            "labels": CXR_LABELS,
+            "thresholds": {lbl: 0.42 for lbl in CXR_LABELS},
+            "state_dict": swin_random.state_dict(),
+        },
+        settings.resolved_swin_checkpoint,
+    )
+    swin_status = inspect_comparison_swin_status(settings)
+    assert swin_status.inference_available is True
+    assert swin_status.is_trained is True
+    assert swin_status.architecture == "swin_t"
+    assert swin_status.labels == CXR_LABELS
+    assert swin_status.status_code == "TRAINED_CHECKPOINT_READY"
+
+    # Architecture mismatch (DenseNet checkpoint placed at Swin path) must be rejected
+    dense = DenseNet121CXR()
+    torch.save(
+        {
+            "architecture": "densenet121",
+            "model_version": "densenet121-mismatch",
+            "trained_for_cxr": True,
+            "pretrained_imagenet_only": False,
+            "labels": CXR_LABELS,
+            "state_dict": dense.state_dict(),
+        },
+        settings.resolved_swin_checkpoint,
+    )
+    mismatch_status = inspect_comparison_swin_status(settings)
+    assert mismatch_status.inference_available is False
+    assert mismatch_status.status_code == "INVALID_OR_UNVERIFIED_CHECKPOINT"
+
+    # Canonical label ordering mismatch on swin_t must also be rejected
+    torch.save(
+        {
+            "architecture": "swin_t",
+            "model_version": "swin_t-bad-labels",
+            "trained_for_cxr": True,
+            "pretrained_imagenet_only": False,
+            "labels": list(reversed(CXR_LABELS)),
+            "state_dict": swin_random.state_dict(),
+        },
+        settings.resolved_swin_checkpoint,
+    )
+    bad_label_status = inspect_comparison_swin_status(settings)
+    assert bad_label_status.inference_available is False
+    assert bad_label_status.status_code == "INVALID_OR_UNVERIFIED_CHECKPOINT"

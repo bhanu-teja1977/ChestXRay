@@ -10,11 +10,14 @@ and full training history/plot artifact export.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
+import os
 import random
 import sys
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -78,8 +81,44 @@ def resolve_manifest_image_path(raw_path: str, dataset_root: Path | None) -> Pat
     return direct
 
 
+def _build_zip_index(zip_path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    exact: dict[str, str] = {}
+    stripped: dict[str, str] = {}
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir() or Path(info.filename).name.startswith("._"):
+                continue
+            norm = info.filename.replace("\\", "/").lstrip("./")
+            exact[norm] = info.filename
+            if "/" in norm:
+                stripped.setdefault(norm.split("/", 1)[1], info.filename)
+    return exact, stripped
+
+
+def _resolve_zip_member(
+    raw_path: str,
+    zip_path: Path,
+    exact_index: dict[str, str],
+    stripped_index: dict[str, str],
+    dataset_root: Path | None,
+) -> str:
+    norm = raw_path.replace("\\", "/").lstrip("./")
+    candidates = [norm]
+    if dataset_root is not None:
+        candidates.append(f"{dataset_root.name}/{norm}")
+    if "/" in norm:
+        candidates.append(norm.split("/", 1)[1])
+
+    for cand in candidates:
+        if cand in exact_index:
+            return exact_index[cand]
+        if cand in stripped_index:
+            return stripped_index[cand]
+    raise FileNotFoundError(f"ZIP entry not found for {raw_path!r} inside {zip_path}")
+
+
 class CXRManifestDataset(Dataset):
-    """Dataset reading `image_path` and explicit 14-label targets from a prepared CSV manifest."""
+    """Dataset reading `image_path` and 14-label targets from extracted files or a `.zip` archive."""
 
     def __init__(
         self,
@@ -88,12 +127,23 @@ class CXRManifestDataset(Dataset):
         *,
         labels: list[str] = CHEXPERT_LABELS,
         dataset_root: Path | None = None,
+        dataset_zip: Path | None = None,
         max_samples: int | None = None,
     ) -> None:
         self.labels = list(labels)
         self.transform = transform
-        self.samples: list[tuple[Path, np.ndarray]] = []
+        self.dataset_zip = dataset_zip
+        self._zip_handle: zipfile.ZipFile | None = None
+        self._zip_pid: int | None = None
+        self.samples: list[tuple[Path | str, np.ndarray]] = []
         self.targets_list: list[np.ndarray] = []
+
+        exact_index: dict[str, str] = {}
+        stripped_index: dict[str, str] = {}
+        if self.dataset_zip is not None:
+            if not self.dataset_zip.is_file():
+                raise FileNotFoundError(f"Dataset ZIP archive not found: {self.dataset_zip}")
+            exact_index, stripped_index = _build_zip_index(self.dataset_zip)
 
         with csv_path.open("r", encoding="utf-8", newline="") as handle:
             reader = csv.DictReader(handle)
@@ -104,12 +154,22 @@ class CXRManifestDataset(Dataset):
                 raise ValueError(f"{csv_path} missing required columns: {missing}")
 
             for row in reader:
-                img_path = resolve_manifest_image_path(row["image_path"], dataset_root)
+                sample_ref: Path | str
+                if self.dataset_zip is not None:
+                    sample_ref = _resolve_zip_member(
+                        row["image_path"],
+                        self.dataset_zip,
+                        exact_index,
+                        stripped_index,
+                        dataset_root,
+                    )
+                else:
+                    sample_ref = resolve_manifest_image_path(row["image_path"], dataset_root)
                 vals = [float(row[label]) for label in self.labels]
                 if any(v not in (-1.0, 0.0, 1.0) for v in vals):
                     raise ValueError(f"Unexpected target value in {csv_path}: {vals}")
                 target = np.array(vals, dtype=np.float32)
-                self.samples.append((img_path, target))
+                self.samples.append((sample_ref, target))
                 self.targets_list.append(target)
                 if max_samples is not None and len(self.samples) >= max_samples:
                     break
@@ -118,14 +178,50 @@ class CXRManifestDataset(Dataset):
             raise ValueError(f"No samples found in {csv_path}")
         self.targets_matrix = np.vstack(self.targets_list)
 
+    def _get_zip_handle(self) -> zipfile.ZipFile:
+        """Return a process-local `ZipFile` handle safe across `DataLoader` workers."""
+        if self.dataset_zip is None:
+            raise RuntimeError("ZIP handle requested when dataset_zip is None.")
+        pid = os.getpid()
+        if self._zip_handle is None or self._zip_pid != pid:
+            if self._zip_handle is not None:
+                with contextlib.suppress(OSError):
+                    self._zip_handle.close()
+            self._zip_handle = zipfile.ZipFile(self.dataset_zip, "r")
+            self._zip_pid = pid
+        return self._zip_handle
+
+    def close(self) -> None:
+        if self._zip_handle is not None:
+            with contextlib.suppress(OSError):
+                self._zip_handle.close()
+            self._zip_handle = None
+            self._zip_pid = None
+
+    def __getstate__(self) -> dict[str, Any]:
+        state = self.__dict__.copy()
+        state["_zip_handle"] = None
+        state["_zip_pid"] = None
+        return state
+
+    def __del__(self) -> None:
+        self.close()
+
     def __len__(self) -> int:
         return len(self.samples)
 
     def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
-        img_path, target = self.samples[idx]
-        suffix = img_path.suffix.lower()
+        sample_ref, target = self.samples[idx]
+        if self.dataset_zip is not None:
+            member_name = str(sample_ref)
+            suffix = Path(member_name).suffix.lower()
+            raw_bytes = self._get_zip_handle().read(member_name)
+        else:
+            img_path = Path(sample_ref)
+            suffix = img_path.suffix.lower()
+            raw_bytes = img_path.read_bytes()
         fmt = "DICOM" if suffix in (".dcm", ".dicom") else ("PNG" if suffix == ".png" else "JPEG")
-        rgb, _ = decode_xray_to_rgb(img_path.read_bytes(), fmt)
+        rgb, _ = decode_xray_to_rgb(raw_bytes, fmt)
         return self.transform(rgb), torch.from_numpy(target)
 
 
@@ -165,10 +261,11 @@ def _save_training_history_and_plots(
         "train_known_labels",
         "dev_known_labels",
         "epoch_duration_s",
+        "peak_cuda_memory_mb",
     ]
     tmp_csv = history_csv.with_name(f"{history_csv.name}.tmp")
     with tmp_csv.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, restval="", extrasaction="ignore")
         writer.writeheader()
         writer.writerows(history)
     tmp_csv.replace(history_csv)
@@ -222,6 +319,9 @@ def _build_best_checkpoint_payload(
     total_duration_s: float,
     best_state: dict[str, torch.Tensor],
     best_epoch: int,
+    total_parameters: int,
+    trainable_parameters: int,
+    peak_cuda_memory_mb: float | None,
 ) -> dict[str, Any]:
     return {
         "architecture": args.model,
@@ -241,6 +341,9 @@ def _build_best_checkpoint_payload(
         "best_dev_loss": round(best_dev_loss, 6),
         "best_epoch": best_epoch,
         "training_duration_s": round(total_duration_s, 2),
+        "total_parameters": total_parameters,
+        "trainable_parameters": trainable_parameters,
+        "peak_cuda_memory_mb": peak_cuda_memory_mb,
         "state_dict": best_state,
     }
 
@@ -256,6 +359,9 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     device = resolve_device(args.device)
     use_amp = bool(args.amp and device.type == "cuda")
 
+    if args.dataset_zip is not None:
+        print(f"ZIP-backed dataset loading enabled: {args.dataset_zip}")
+
     train_ds = CXRManifestDataset(
         args.train_csv,
         build_training_transform(
@@ -265,6 +371,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         ),
         labels=CHEXPERT_LABELS,
         dataset_root=args.dataset_root,
+        dataset_zip=args.dataset_zip,
         max_samples=args.max_train_samples,
     )
     dev_ds = CXRManifestDataset(
@@ -272,6 +379,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         build_inference_transform(input_size=INPUT_IMAGE_SIZE),
         labels=CHEXPERT_LABELS,
         dataset_root=args.dataset_root,
+        dataset_zip=args.dataset_zip,
         max_samples=args.max_dev_samples,
     )
     labels = list(train_ds.labels)
@@ -310,6 +418,13 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     model = build_model(args.model, args.imagenet_init, num_classes=len(labels)).to(device)
+    model_version = f"{args.model}-cxr-v{args.version}"
+    total_parameters = int(sum(p.numel() for p in model.parameters()))
+    trainable_parameters = int(sum(p.numel() for p in model.parameters() if p.requires_grad))
+    print(
+        f"Model initialized | architecture={args.model} | version={model_version} | "
+        f"params={total_parameters:,} (trainable={trainable_parameters:,}) | device={device}"
+    )
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode="min", factor=0.5, patience=max(1, args.lr_patience)
@@ -324,6 +439,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     best_dev_targets: np.ndarray | None = None
     epochs_without_improvement = 0
     prior_duration_s = 0.0
+    peak_cuda_memory_mb: float | None = None
     history: list[dict[str, Any]] = []
     already_stopped = False
 
@@ -371,6 +487,9 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
             best_dev_targets = resume_payload.get("best_dev_targets")
             epochs_without_improvement = int(resume_payload.get("epochs_without_improvement", 0))
             prior_duration_s = float(resume_payload.get("elapsed_training_s", 0.0))
+            saved_peak_mem = resume_payload.get("peak_cuda_memory_mb")
+            if isinstance(saved_peak_mem, (int, float)):
+                peak_cuda_memory_mb = float(saved_peak_mem)
             history = list(resume_payload.get("history", []))
             already_stopped = bool(resume_payload.get("early_stopped", False))
             print(
@@ -391,6 +510,8 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     if not already_stopped and start_epoch <= args.epochs:
         for epoch in range(start_epoch, args.epochs + 1):
             epoch_t0 = time.perf_counter()
+            if device.type == "cuda" and torch.cuda.is_available():
+                torch.cuda.reset_peak_memory_stats(device)
             model.train()
             train_loss_num = 0.0
             train_known_total = 0
@@ -458,12 +579,21 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
             scheduler.step(dev_loss)
             epoch_dur = round(time.perf_counter() - epoch_t0, 2)
             elapsed_total_s = prior_duration_s + (time.perf_counter() - train_start)
+            epoch_peak_cuda_mb: float | None = None
+            if device.type == "cuda" and torch.cuda.is_available():
+                epoch_peak_cuda_mb = round(float(torch.cuda.max_memory_allocated(device)) / (1024.0 * 1024.0), 2)
+                peak_cuda_memory_mb = (
+                    epoch_peak_cuda_mb
+                    if peak_cuda_memory_mb is None
+                    else round(max(peak_cuda_memory_mb, epoch_peak_cuda_mb), 2)
+                )
 
             auroc_str = f"{dev_macro_auroc:.4f}" if dev_macro_auroc is not None else "N/A"
+            mem_str = f" | peak_vram={epoch_peak_cuda_mb:.1f}MB" if epoch_peak_cuda_mb is not None else ""
             print(
                 f"Epoch {epoch}/{args.epochs} | train_loss={train_loss:.4f} | dev_loss={dev_loss:.4f} | "
                 f"dev_auroc={auroc_str} | dev_f1={dev_macro_f1:.4f} | lr={current_lr:.2e} | "
-                f"known_train={train_known_total} | known_dev={dev_known_total} | {epoch_dur:.1f}s"
+                f"known_train={train_known_total} | known_dev={dev_known_total} | {epoch_dur:.1f}s{mem_str}"
             )
 
             history.append(
@@ -477,6 +607,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
                     "train_known_labels": train_known_total,
                     "dev_known_labels": dev_known_total,
                     "epoch_duration_s": epoch_dur,
+                    "peak_cuda_memory_mb": epoch_peak_cuda_mb if epoch_peak_cuda_mb is not None else "",
                 }
             )
 
@@ -504,6 +635,9 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
                     total_duration_s=elapsed_total_s,
                     best_state=best_state,
                     best_epoch=best_epoch,
+                    total_parameters=total_parameters,
+                    trainable_parameters=trainable_parameters,
+                    peak_cuda_memory_mb=peak_cuda_memory_mb,
                 )
                 _atomic_torch_save(best_payload, args.output)
                 print(f"  -> New best checkpoint saved to {args.output} (epoch={best_epoch}, dev_loss={best_dev_loss:.4f})")
@@ -521,6 +655,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
                 "epochs_without_improvement": epochs_without_improvement,
                 "early_stopped": early_stopped_now,
                 "elapsed_training_s": round(elapsed_total_s, 2),
+                "peak_cuda_memory_mb": peak_cuda_memory_mb,
                 "history": history,
                 "rng_state": {
                     "python": random.getstate(),
@@ -571,6 +706,9 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
             args.artifacts_dir / "plots",
         )
 
+    train_ds.close()
+    dev_ds.close()
+
     print(
         f"Training finished | best_epoch={best_epoch} | best_dev_loss={best_dev_loss:.4f} | "
         f"total_duration={total_duration_s:.1f}s | checkpoint={args.output}"
@@ -578,7 +716,12 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     return {
         "checkpoint": str(args.output),
         "resume_checkpoint": str(resume_ckpt_path),
+        "architecture": args.model,
+        "model_version": model_version,
         "device": str(device),
+        "total_parameters": total_parameters,
+        "trainable_parameters": trainable_parameters,
+        "peak_cuda_memory_mb": peak_cuda_memory_mb,
         "best_epoch": best_epoch,
         "best_dev_loss": round(best_dev_loss, 6),
         "training_duration_s": total_duration_s,
@@ -593,6 +736,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--train-csv", type=Path, required=True)
     parser.add_argument("--val-csv", type=Path, required=True, help="Development split CSV for selection & tuning.")
     parser.add_argument("--dataset-root", type=Path, default=None, help="Base root to resolve relative image_path.")
+    parser.add_argument(
+        "--dataset-zip",
+        type=Path,
+        default=None,
+        help="Optional .zip dataset archive to read radiographs directly with process-local ZipFile handles.",
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--artifacts-dir", type=Path, default=None, help="Directory for history CSV and plots.")
     parser.add_argument("--dataset-name", type=str, default="CheXpert-v1.0-small")

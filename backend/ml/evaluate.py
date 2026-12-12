@@ -169,6 +169,7 @@ def main() -> None:
     parser.add_argument("--test-csv", type=Path, required=True)
     parser.add_argument("--val-csv", type=Path, default=None, help="Development split CSV for threshold tuning.")
     parser.add_argument("--dataset-root", type=Path, default=None)
+    parser.add_argument("--dataset-zip", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--plots-dir", type=Path, default=None)
     parser.add_argument("--batch-size", type=int, default=16)
@@ -200,6 +201,7 @@ def main() -> None:
             build_inference_transform(),
             labels=labels,
             dataset_root=args.dataset_root,
+            dataset_zip=args.dataset_zip,
         )
         val_loader = DataLoader(
             val_ds,
@@ -218,6 +220,7 @@ def main() -> None:
         build_inference_transform(),
         labels=labels,
         dataset_root=args.dataset_root,
+        dataset_zip=args.dataset_zip,
     )
     test_loader = DataLoader(
         test_ds,
