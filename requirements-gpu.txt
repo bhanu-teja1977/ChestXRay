@@ -1,0 +1,14 @@
+# Portable GPU Training & Evaluation Dependencies (Google Colab / CUDA Linux / Windows)
+# On Google Colab, torch & torchvision with CUDA are preinstalled; on a bare machine install
+# PyTorch with CUDA first from https://pytorch.org/get-started/locally/
+torch>=2.2.0
+torchvision>=0.17.0
+numpy>=1.26.0
+pillow>=10.0.0
+opencv-python-headless>=4.9.0
+scikit-learn>=1.4.0
+scipy>=1.12.0
+matplotlib>=3.8.0
+pydicom>=3.0.1
+pydantic>=2.6.0
+pydantic-settings>=2.2.0

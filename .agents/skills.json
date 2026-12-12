@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "path": ".agents/skills"
+    }
+  ],
+  "inherits": [
+    {
+      "path": "~/.gemini/config/skills",
+      "include_only": []
+    }
+  ]
+}

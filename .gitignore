@@ -1,0 +1,55 @@
+# Database, Keys & Environment files
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+*.db
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+backend/.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+playwright/.cache/
+
+# Medical Images, Datasets, Storage & Model Checkpoints (NEVER commit medical data or large weights)
+backend/storage/
+storage/
+datasets/
+manifests/
+*.dcm
+*.dicom
+*.pt
+*.pth
+*.safetensors
+*.resume.pt
+*.tmp
+artifacts/smoke_test/
+!checkpoints/.gitkeep
+
+# Logs, Local Tool State & OS files
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+dumps/
+.agents/.skills-loader-state.json

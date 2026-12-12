@@ -1,0 +1,41 @@
+# FastAPI & ASGI
+fastapi==0.166.0
+starlette==1.10.0
+uvicorn[standard]==0.46.0
+python-multipart==0.0.26
+pydantic==2.11.4
+pydantic-settings==2.11.0
+email-validator>=2.2.0
+
+# Database & Migrations
+SQLAlchemy==2.0.44
+alembic==1.18.4
+psycopg2-binary==2.9.12
+asyncpg==0.31.0
+
+# Authentication & Security
+PyJWT==2.12.1
+bcrypt==5.0.0
+cryptography==46.0.3
+
+# Background Queue / Cache
+redis==7.4.0
+celery==5.6.3
+
+# AI / ML & Imaging
+torch==2.12.0
+torchvision==0.27.0
+numpy==2.2.5
+pillow==11.2.1
+opencv-python-headless==4.13.0.92
+scikit-learn==1.7.2
+scipy==1.16.2
+matplotlib==3.10.7
+pydicom>=3.0.1
+
+# Testing & Quality
+pytest>=8.3.0
+pytest-asyncio>=0.25.0
+httpx==0.28.1
+ruff>=0.13.0
+mypy>=1.15.0

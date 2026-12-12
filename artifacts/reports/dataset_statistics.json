@@ -1,0 +1,443 @@
+{
+  "dataset_root": "C:\\Users\\Bhanu Teja\\Downloads\\chest-xray-intelligence-platform-main\\chest-xray-intelligence-platform-main\\datasets\\CheXpert-v1.0-small",
+  "train_csv": "C:\\Users\\Bhanu Teja\\Downloads\\chest-xray-intelligence-platform-main\\chest-xray-intelligence-platform-main\\datasets\\CheXpert-v1.0-small\\train.csv",
+  "valid_csv": "C:\\Users\\Bhanu Teja\\Downloads\\chest-xray-intelligence-platform-main\\chest-xray-intelligence-platform-main\\datasets\\CheXpert-v1.0-small\\valid.csv",
+  "labels": [
+    "No Finding",
+    "Enlarged Cardiomediastinum",
+    "Cardiomegaly",
+    "Lung Opacity",
+    "Lung Lesion",
+    "Edema",
+    "Consolidation",
+    "Pneumonia",
+    "Atelectasis",
+    "Pneumothorax",
+    "Pleural Effusion",
+    "Pleural Other",
+    "Fracture",
+    "Support Devices"
+  ],
+  "excluded_metadata_columns": [
+    "Sex",
+    "Age",
+    "Frontal/Lateral",
+    "AP/PA"
+  ],
+  "frontal_only": true,
+  "seed": 42,
+  "dev_fraction": 0.2,
+  "counts": {
+    "total_train_csv_records": 223414,
+    "total_valid_csv_records": 234,
+    "total_records": 223648,
+    "frontal_records": 191229,
+    "lateral_records": 32419,
+    "train_frontal_records": 191027,
+    "train_lateral_records": 32387,
+    "valid_frontal_records": 202,
+    "valid_lateral_records": 32,
+    "training_records": 152895,
+    "development_records": 38132,
+    "official_validation_records": 202,
+    "unique_patients_train_split": 51627,
+    "unique_patients_dev_split": 12907,
+    "unique_patients_official_valid": 200,
+    "unique_patients_total": 64734,
+    "patient_overlap_train_dev": 0,
+    "missing_patient_ids": 0,
+    "missing_image_paths": 0,
+    "duplicate_paths": 0
+  },
+  "manifests": {
+    "train": "data\\manifests\\chexpert_train_clean.csv",
+    "dev": "data\\manifests\\chexpert_dev_clean.csv",
+    "official_valid": "data\\manifests\\chexpert_official_valid_clean.csv"
+  },
+  "label_distribution": {
+    "train": {
+      "No Finding": {
+        "positive": 13532,
+        "negative": 139363,
+        "uncertain": 0,
+        "known_total": 152895,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.088505,
+        "positive_prevalence_over_all": 0.088505
+      },
+      "Enlarged Cardiomediastinum": {
+        "positive": 7339,
+        "negative": 137299,
+        "uncertain": 8257,
+        "known_total": 144638,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.05074,
+        "positive_prevalence_over_all": 0.048
+      },
+      "Cardiomegaly": {
+        "positive": 18604,
+        "negative": 128940,
+        "uncertain": 5351,
+        "known_total": 147544,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.126091,
+        "positive_prevalence_over_all": 0.121678
+      },
+      "Lung Opacity": {
+        "positive": 75548,
+        "negative": 73780,
+        "uncertain": 3567,
+        "known_total": 149328,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.50592,
+        "positive_prevalence_over_all": 0.494117
+      },
+      "Lung Lesion": {
+        "positive": 5641,
+        "negative": 146358,
+        "uncertain": 896,
+        "known_total": 151999,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.037112,
+        "positive_prevalence_over_all": 0.036895
+      },
+      "Edema": {
+        "positive": 39855,
+        "negative": 103516,
+        "uncertain": 9524,
+        "known_total": 143371,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.277985,
+        "positive_prevalence_over_all": 0.260669
+      },
+      "Consolidation": {
+        "positive": 10423,
+        "negative": 122923,
+        "uncertain": 19549,
+        "known_total": 133346,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.078165,
+        "positive_prevalence_over_all": 0.068171
+      },
+      "Pneumonia": {
+        "positive": 3767,
+        "negative": 136210,
+        "uncertain": 12918,
+        "known_total": 139977,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.026912,
+        "positive_prevalence_over_all": 0.024638
+      },
+      "Atelectasis": {
+        "positive": 23859,
+        "negative": 105033,
+        "uncertain": 24003,
+        "known_total": 128892,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.185108,
+        "positive_prevalence_over_all": 0.156048
+      },
+      "Pneumothorax": {
+        "positive": 14156,
+        "negative": 136544,
+        "uncertain": 2195,
+        "known_total": 150700,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.093935,
+        "positive_prevalence_over_all": 0.092586
+      },
+      "Pleural Effusion": {
+        "positive": 61497,
+        "negative": 83729,
+        "uncertain": 7669,
+        "known_total": 145226,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.423457,
+        "positive_prevalence_over_all": 0.402217
+      },
+      "Pleural Other": {
+        "positive": 2042,
+        "negative": 149420,
+        "uncertain": 1433,
+        "known_total": 151462,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.013482,
+        "positive_prevalence_over_all": 0.013356
+      },
+      "Fracture": {
+        "positive": 5941,
+        "negative": 146557,
+        "uncertain": 397,
+        "known_total": 152498,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.038958,
+        "positive_prevalence_over_all": 0.038857
+      },
+      "Support Devices": {
+        "positive": 85887,
+        "negative": 66291,
+        "uncertain": 717,
+        "known_total": 152178,
+        "total": 152895,
+        "positive_prevalence_over_known": 0.564385,
+        "positive_prevalence_over_all": 0.561738
+      }
+    },
+    "dev": {
+      "No Finding": {
+        "positive": 3442,
+        "negative": 34690,
+        "uncertain": 0,
+        "known_total": 38132,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.090265,
+        "positive_prevalence_over_all": 0.090265
+      },
+      "Enlarged Cardiomediastinum": {
+        "positive": 1848,
+        "negative": 34255,
+        "uncertain": 2029,
+        "known_total": 36103,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.051187,
+        "positive_prevalence_over_all": 0.048463
+      },
+      "Cardiomegaly": {
+        "positive": 4781,
+        "negative": 31995,
+        "uncertain": 1356,
+        "known_total": 36776,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.130003,
+        "positive_prevalence_over_all": 0.12538
+      },
+      "Lung Opacity": {
+        "positive": 18663,
+        "negative": 18605,
+        "uncertain": 864,
+        "known_total": 37268,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.500778,
+        "positive_prevalence_over_all": 0.489431
+      },
+      "Lung Lesion": {
+        "positive": 1399,
+        "negative": 36521,
+        "uncertain": 212,
+        "known_total": 37920,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.036893,
+        "positive_prevalence_over_all": 0.036688
+      },
+      "Edema": {
+        "positive": 9820,
+        "negative": 26018,
+        "uncertain": 2294,
+        "known_total": 35838,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.274011,
+        "positive_prevalence_over_all": 0.257526
+      },
+      "Consolidation": {
+        "positive": 2560,
+        "negative": 30740,
+        "uncertain": 4832,
+        "known_total": 33300,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.076877,
+        "positive_prevalence_over_all": 0.067135
+      },
+      "Pneumonia": {
+        "positive": 908,
+        "negative": 34161,
+        "uncertain": 3063,
+        "known_total": 35069,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.025892,
+        "positive_prevalence_over_all": 0.023812
+      },
+      "Atelectasis": {
+        "positive": 5861,
+        "negative": 26411,
+        "uncertain": 5860,
+        "known_total": 32272,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.181613,
+        "positive_prevalence_over_all": 0.153703
+      },
+      "Pneumothorax": {
+        "positive": 3537,
+        "negative": 34082,
+        "uncertain": 513,
+        "known_total": 37619,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.094022,
+        "positive_prevalence_over_all": 0.092757
+      },
+      "Pleural Effusion": {
+        "positive": 15402,
+        "negative": 20821,
+        "uncertain": 1909,
+        "known_total": 36223,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.425199,
+        "positive_prevalence_over_all": 0.403913
+      },
+      "Pleural Other": {
+        "positive": 463,
+        "negative": 37290,
+        "uncertain": 379,
+        "known_total": 37753,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.012264,
+        "positive_prevalence_over_all": 0.012142
+      },
+      "Fracture": {
+        "positive": 1495,
+        "negative": 36535,
+        "uncertain": 102,
+        "known_total": 38030,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.039311,
+        "positive_prevalence_over_all": 0.039206
+      },
+      "Support Devices": {
+        "positive": 21283,
+        "negative": 16651,
+        "uncertain": 198,
+        "known_total": 37934,
+        "total": 38132,
+        "positive_prevalence_over_known": 0.561053,
+        "positive_prevalence_over_all": 0.55814
+      }
+    },
+    "official_valid": {
+      "No Finding": {
+        "positive": 26,
+        "negative": 176,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.128713,
+        "positive_prevalence_over_all": 0.128713
+      },
+      "Enlarged Cardiomediastinum": {
+        "positive": 105,
+        "negative": 97,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.519802,
+        "positive_prevalence_over_all": 0.519802
+      },
+      "Cardiomegaly": {
+        "positive": 66,
+        "negative": 136,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.326733,
+        "positive_prevalence_over_all": 0.326733
+      },
+      "Lung Opacity": {
+        "positive": 117,
+        "negative": 85,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.579208,
+        "positive_prevalence_over_all": 0.579208
+      },
+      "Lung Lesion": {
+        "positive": 1,
+        "negative": 201,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.00495,
+        "positive_prevalence_over_all": 0.00495
+      },
+      "Edema": {
+        "positive": 42,
+        "negative": 160,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.207921,
+        "positive_prevalence_over_all": 0.207921
+      },
+      "Consolidation": {
+        "positive": 32,
+        "negative": 170,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.158416,
+        "positive_prevalence_over_all": 0.158416
+      },
+      "Pneumonia": {
+        "positive": 8,
+        "negative": 194,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.039604,
+        "positive_prevalence_over_all": 0.039604
+      },
+      "Atelectasis": {
+        "positive": 75,
+        "negative": 127,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.371287,
+        "positive_prevalence_over_all": 0.371287
+      },
+      "Pneumothorax": {
+        "positive": 7,
+        "negative": 195,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.034653,
+        "positive_prevalence_over_all": 0.034653
+      },
+      "Pleural Effusion": {
+        "positive": 64,
+        "negative": 138,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.316832,
+        "positive_prevalence_over_all": 0.316832
+      },
+      "Pleural Other": {
+        "positive": 1,
+        "negative": 201,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.00495,
+        "positive_prevalence_over_all": 0.00495
+      },
+      "Fracture": {
+        "positive": 0,
+        "negative": 202,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.0,
+        "positive_prevalence_over_all": 0.0
+      },
+      "Support Devices": {
+        "positive": 99,
+        "negative": 103,
+        "uncertain": 0,
+        "known_total": 202,
+        "total": 202,
+        "positive_prevalence_over_known": 0.490099,
+        "positive_prevalence_over_all": 0.490099
+      }
+    }
+  }
+}

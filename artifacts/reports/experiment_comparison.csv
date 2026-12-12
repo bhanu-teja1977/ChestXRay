@@ -1,0 +1,4 @@
+experiment,uncertainty_policy,pos_weight_mode,train_samples,dev_samples,epochs_run,best_dev_loss,dev_macro_auroc,official_valid_macro_auroc,official_valid_macro_precision,official_valid_macro_recall_sensitivity,official_valid_macro_specificity,official_valid_macro_f1,training_duration_s
+Baseline (prior run),u-mixed (pre-baked),none,1500,N/A (used valid.csv directly),2,0.4189,,0.668029,0.445048,0.485282,0.715832,0.428012,
+Experiment A (Unweighted Masked BCE),U-Ignore,none,1000,300,4,0.321092,0.723287,0.702112,0.366484,0.399595,0.790998,0.330142,1956.06
+Experiment B (Bounded Balanced Class-Weighted BCE),U-Ignore,balanced (max=10.0),1000,300,4,0.801963,0.70837,0.630144,0.303414,0.414703,0.739929,0.331057,2012.45

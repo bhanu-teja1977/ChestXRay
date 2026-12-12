@@ -1,0 +1,284 @@
+"""End-to-end backend API integration tests across PostgreSQL, storage, ML, Grad-CAM, reports."""
+
+from __future__ import annotations
+
+from io import BytesIO
+
+from app.db.models import User
+from fastapi.testclient import TestClient
+from PIL import Image
+from tests.fixtures.synthetic_images import (
+    make_synthetic_dicom_bytes,
+    make_synthetic_png_bytes,
+)
+
+
+def _auth_headers(client: TestClient, email: str, password: str) -> dict[str, str]:
+    res = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert res.status_code == 200
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+def test_strict_mode_refuses_to_fabricate_predictions_without_weights(
+    strict_mode_client: TestClient,
+    clinician_account: tuple[User, str],
+) -> None:
+    user, pw = clinician_account
+    headers = _auth_headers(strict_mode_client, user.email, pw)
+
+    status_res = strict_mode_client.get("/api/v1/models/status", headers=headers)
+    assert status_res.status_code == 200
+    primary = status_res.json()["primary_model"]
+    assert primary["inference_available"] is False
+    assert primary["is_trained"] is False
+    assert primary["status_code"] == "UNAVAILABLE_NO_TRAINED_CHECKPOINT"
+
+    patient_res = strict_mode_client.post(
+        "/api/v1/patients",
+        headers=headers,
+        json={
+            "mrn": "SYN-STRICT-01",
+            "full_name": "Strict Mode Synthetic Patient",
+            "date_of_birth": "1985-06-15",
+            "sex": "M",
+        },
+    )
+    assert patient_res.status_code == 201
+    patient_id = patient_res.json()["id"]
+
+    upload_res = strict_mode_client.post(
+        "/api/v1/xrays/upload",
+        headers=headers,
+        data={"patient_id": patient_id, "view_position": "PA"},
+        files={"file": ("phantom.png", make_synthetic_png_bytes(), "image/png")},
+    )
+    assert upload_res.status_code == 201
+    xray_id = upload_res.json()["id"]
+
+    pred_res = strict_mode_client.post(
+        "/api/v1/predictions",
+        headers=headers,
+        json={"xray_image_id": xray_id},
+    )
+    assert pred_res.status_code == 503
+    assert pred_res.json()["error_code"] == "MODEL_UNAVAILABLE"
+
+
+def test_full_clinical_api_workflow_and_rejection_flow(
+    integration_client: TestClient,
+    clinician_account: tuple[User, str],
+) -> None:
+    user, pw = clinician_account
+    headers = _auth_headers(integration_client, user.email, pw)
+
+    health = integration_client.get("/api/v1/health")
+    assert health.status_code == 200
+    assert health.json()["database"] == "connected"
+
+    # 1. Patient registration, duplicate protection, search, update
+    p1 = integration_client.post(
+        "/api/v1/patients",
+        headers=headers,
+        json={
+            "mrn": "SYN-INT-001",
+            "full_name": "Synthetic Integration One",
+            "date_of_birth": "1979-02-20",
+            "sex": "F",
+            "clinical_notes": "Initial test note",
+        },
+    )
+    assert p1.status_code == 201
+    p1_id = p1.json()["id"]
+
+    dup = integration_client.post(
+        "/api/v1/patients",
+        headers=headers,
+        json={
+            "mrn": "SYN-INT-001",
+            "full_name": "Duplicate",
+            "date_of_birth": "1979-02-20",
+            "sex": "F",
+        },
+    )
+    assert dup.status_code == 409
+
+    search = integration_client.get("/api/v1/patients?q=SYN-INT-001", headers=headers)
+    assert search.status_code == 200
+    assert search.json()["total"] == 1
+
+    patched = integration_client.patch(
+        f"/api/v1/patients/{p1_id}",
+        headers=headers,
+        json={"clinical_notes": "Updated clinical note"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["clinical_notes"] == "Updated clinical note"
+
+    # 2. Invalid file rejection + valid PNG & DICOM upload + private media protection
+    invalid_upload = integration_client.post(
+        "/api/v1/xrays/upload",
+        headers=headers,
+        data={"patient_id": p1_id},
+        files={"file": ("fake.png", b"NOT_A_PNG_CONTENT", "image/png")},
+    )
+    assert invalid_upload.status_code == 400
+
+    xray_res = integration_client.post(
+        "/api/v1/xrays/upload",
+        headers=headers,
+        data={
+            "patient_id": p1_id,
+            "view_position": "PA",
+            "clinical_indication": "Synthetic integration screening",
+        },
+        files={"file": ("thorax_phantom.png", make_synthetic_png_bytes(280, 240), "image/png")},
+    )
+    assert xray_res.status_code == 201
+    xray_data = xray_res.json()
+    assert xray_data["width"] == 280
+    assert xray_data["height"] == 240
+
+    # Private image must fail without auth, succeed with auth
+    assert integration_client.get(xray_data["image_url"]).status_code == 401
+    img_bytes_res = integration_client.get(xray_data["image_url"], headers=headers)
+    assert img_bytes_res.status_code == 200
+    assert img_bytes_res.headers["content-type"] == "image/png"
+
+    # Also verify DICOM upload + PNG browser rendering
+    dcm_res = integration_client.post(
+        "/api/v1/xrays/upload",
+        headers=headers,
+        data={"patient_id": p1_id},
+        files={"file": ("phantom.dcm", make_synthetic_dicom_bytes(256, 256), "application/dicom")},
+    )
+    assert dcm_res.status_code == 201
+    dcm_img_res = integration_client.get(dcm_res.json()["image_url"], headers=headers)
+    assert dcm_img_res.status_code == 200
+    assert dcm_img_res.headers["content-type"] == "image/png"
+
+    # 3. Prediction execution + status + results
+    pred_res = integration_client.post(
+        "/api/v1/predictions",
+        headers=headers,
+        json={"xray_image_id": xray_data["id"]},
+    )
+    assert pred_res.status_code == 201
+    pred_data = pred_res.json()
+    pred_id = pred_data["id"]
+    assert pred_data["status"] == "COMPLETED"
+    assert pred_data["is_mock_or_test_mode"] is True
+    assert pred_data["model_version"] == "densenet121-test-double-v1"
+    assert len(pred_data["results"]) == 14
+
+    status_check = integration_client.get(f"/api/v1/predictions/{pred_id}/status", headers=headers)
+    assert status_check.status_code == 200
+    assert status_check.json()["status"] == "COMPLETED"
+
+    results_check = integration_client.get(
+        f"/api/v1/predictions/{pred_id}/results", headers=headers
+    )
+    assert results_check.status_code == 200
+    assert len(results_check.json()) == 14
+
+    # 4. Grad-CAM explainability generation & image verification
+    expl_res = integration_client.post(
+        f"/api/v1/predictions/{pred_id}/explanations",
+        headers=headers,
+        json={"disease_label": "Cardiomegaly"},
+    )
+    assert expl_res.status_code == 201
+    expl_data = expl_res.json()
+    assert expl_data["disease_label"] == "Cardiomegaly"
+    assert expl_data["is_test_artifact"] is True
+    assert (expl_data["heatmap_width"], expl_data["heatmap_height"]) == (280, 240)
+
+    heatmap_bin = integration_client.get(expl_data["heatmap_image_url"], headers=headers)
+    overlay_bin = integration_client.get(expl_data["overlay_image_url"], headers=headers)
+    assert heatmap_bin.status_code == 200
+    assert overlay_bin.status_code == 200
+    assert Image.open(BytesIO(heatmap_bin.content)).size == (280, 240)
+    assert Image.open(BytesIO(overlay_bin.content)).size == (280, 240)
+
+    # 5. Structured report generation, edit, approval, and post-approval lock
+    rep_res = integration_client.post(f"/api/v1/predictions/{pred_id}/reports", headers=headers)
+    assert rep_res.status_code == 201
+    rep_data = rep_res.json()
+    rep_id = rep_data["id"]
+    assert rep_data["is_ai_generated_draft"] is True
+    assert rep_data["review_status"] == "PENDING_REVIEW"
+
+    patch_rep = integration_client.patch(
+        f"/api/v1/reports/{rep_id}",
+        headers=headers,
+        json={"professional_observations": "Confirmed phantom test observation."},
+    )
+    assert patch_rep.status_code == 200
+    assert patch_rep.json()["professional_observations"] == "Confirmed phantom test observation."
+
+    approve_res = integration_client.post(
+        f"/api/v1/reports/{rep_id}/review",
+        headers=headers,
+        json={"decision": "APPROVED", "comments": "Approved in integration test."},
+    )
+    assert approve_res.status_code == 200
+    approved = approve_res.json()
+    assert approved["review_status"] == "APPROVED"
+    assert approved["is_ai_generated_draft"] is False
+    assert approved["reviews"][0]["reviewer_email"] == user.email
+
+    # Editing an approved report must be rejected
+    edit_after_approve = integration_client.patch(
+        f"/api/v1/reports/{rep_id}",
+        headers=headers,
+        json={"professional_observations": "Should be blocked"},
+    )
+    assert edit_after_approve.status_code == 409
+
+    # 6. Separate patient rejection workflow & history isolation
+    p2 = integration_client.post(
+        "/api/v1/patients",
+        headers=headers,
+        json={
+            "mrn": "SYN-INT-002",
+            "full_name": "Synthetic Integration Two",
+            "date_of_birth": "1990-11-11",
+            "sex": "M",
+        },
+    ).json()
+    xray2 = integration_client.post(
+        "/api/v1/xrays/upload",
+        headers=headers,
+        data={"patient_id": p2["id"]},
+        files={"file": ("p2.png", make_synthetic_png_bytes(256, 256), "image/png")},
+    ).json()
+    pred2 = integration_client.post(
+        "/api/v1/predictions",
+        headers=headers,
+        json={"xray_image_id": xray2["id"]},
+    ).json()
+    rep2 = integration_client.post(f"/api/v1/predictions/{pred2['id']}/reports", headers=headers).json()
+    reject_res = integration_client.post(
+        f"/api/v1/reports/{rep2['id']}/review",
+        headers=headers,
+        json={"decision": "REJECTED", "comments": "Rejected in integration test."},
+    )
+    assert reject_res.status_code == 200
+    assert reject_res.json()["review_status"] == "REJECTED"
+
+    # Patient history isolation check
+    hist1 = integration_client.get(f"/api/v1/patients/{p1_id}/history", headers=headers)
+    assert hist1.status_code == 200
+    h1_data = hist1.json()
+    assert h1_data["total_xrays"] == 2
+    assert all(entry["xray_image"]["patient_id"] == p1_id for entry in h1_data["entries"])
+
+    # 7. Dashboard summary accuracy check
+    dash = integration_client.get("/api/v1/dashboard/summary", headers=headers)
+    assert dash.status_code == 200
+    d_data = dash.json()
+    assert d_data["total_patients"] == 2
+    assert d_data["total_xray_images"] == 3
+    assert d_data["total_analyzed_images"] == 2
+    assert d_data["approved_reports"] == 1
+    assert d_data["rejected_reports"] == 1
+    assert d_data["pending_reports"] == 0
