@@ -1,0 +1,1411 @@
+{
+  "checkpoint": {
+    "path": "backend/ml/checkpoints/densenet121_full_unweighted.pt",
+    "sha256": "49397D8EE2D6E61399F030E3865F4FF960D21EDC23099C183C5ABE30968007A8",
+    "resume_path": "backend/ml/checkpoints/densenet121_full_unweighted.resume.pt",
+    "resume_sha256": "96432A6110B60C7ED9F85617F6CEF9B7A1E1E99D9556C7896AB6F892636ED187",
+    "architecture": "densenet121",
+    "model_version": "densenet121-cxr-v2.1.0-full-unweighted",
+    "training_dataset": "CheXpert-v1.0-small",
+    "uncertainty_policy": "U-Ignore",
+    "pos_weight_mode": "none",
+    "input_size": [
+      224,
+      224
+    ],
+    "epochs_completed_in_resume": 4,
+    "planned_max_epochs": 15,
+    "best_epoch": 4,
+    "best_dev_loss": 0.274511,
+    "training_duration_s": 7701.02,
+    "saved_validation_metrics": {
+      "auroc": 0.8072762665013792,
+      "precision": 0.4007553498826287,
+      "recall_sensitivity": 0.5329807859771715,
+      "specificity": 0.8410399341317228,
+      "f1_score": 0.4510895648134782
+    },
+    "thresholds": {
+      "No Finding": 0.21,
+      "Enlarged Cardiomediastinum": 0.13,
+      "Cardiomegaly": 0.26,
+      "Lung Opacity": 0.35,
+      "Lung Lesion": 0.13,
+      "Edema": 0.29,
+      "Consolidation": 0.14,
+      "Pneumonia": 0.1,
+      "Atelectasis": 0.26,
+      "Pneumothorax": 0.16,
+      "Pleural Effusion": 0.35,
+      "Pleural Other": 0.1,
+      "Fracture": 0.17,
+      "Support Devices": 0.41
+    },
+    "dev_prediction_provenance_max_abs_diff": 4.172325134277344e-07
+  },
+  "training_history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.296608,
+      "dev_loss": 0.282858,
+      "dev_macro_auroc": 0.791279,
+      "dev_macro_f1": 0.293687,
+      "lr": 0.0001,
+      "train_known_labels": 2044054,
+      "dev_known_labels": 510237,
+      "epoch_duration_s": 2033.64
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.281143,
+      "dev_loss": 0.278311,
+      "dev_macro_auroc": 0.8004,
+      "dev_macro_f1": 0.328329,
+      "lr": 0.0001,
+      "train_known_labels": 2044054,
+      "dev_known_labels": 510237,
+      "epoch_duration_s": 1927.26
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.273806,
+      "dev_loss": 0.275317,
+      "dev_macro_auroc": 0.805418,
+      "dev_macro_f1": 0.342952,
+      "lr": 0.0001,
+      "train_known_labels": 2044054,
+      "dev_known_labels": 510237,
+      "epoch_duration_s": 1854.01
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.268338,
+      "dev_loss": 0.274511,
+      "dev_macro_auroc": 0.807276,
+      "dev_macro_f1": 0.328177,
+      "lr": 0.0001,
+      "train_known_labels": 2044054,
+      "dev_known_labels": 510237,
+      "epoch_duration_s": 1854.49
+    }
+  ],
+  "splits": {
+    "development": {
+      "manifest_path": "data/manifests/chexpert_dev_clean.csv",
+      "source": "retrieved_probabilities_from_resume_checkpoint_plus_newly_calculated_metrics",
+      "metrics_at_dev_tuned_thresholds": {
+        "num_samples": 38132,
+        "num_classes": 14,
+        "total_known_labels": 510237,
+        "total_uncertain_labels": 23611,
+        "complete_known_rows": 23789,
+        "unavailable_roc_classes": [],
+        "overall": {
+          "macro_roc_auc": 0.8072762665013792,
+          "micro_roc_auc": 0.9075058773205207,
+          "weighted_roc_auc": 0.8257447014070429,
+          "weighted_roc_auc_by_known_support": 0.808758091965454,
+          "macro_average_precision": 0.4257599423440236,
+          "macro_f1": 0.4510895648134782,
+          "micro_f1": 0.6491279353015688,
+          "weighted_f1": 0.6637389365616638,
+          "macro_precision": 0.4007553498826287,
+          "micro_precision": 0.5638435930711505,
+          "macro_sensitivity": 0.5329807859771715,
+          "micro_sensitivity": 0.7648094290525027,
+          "macro_specificity": 0.8410399341317228,
+          "label_wise_binary_accuracy": 0.8517924023542001,
+          "hamming_loss_known": 0.14820759764579988,
+          "hamming_loss_strict_complete_rows": 0.1526996270785417,
+          "exact_match_ratio_known_labels": 0.12396412461974195,
+          "exact_match_ratio_strict_complete_rows": 0.11723906006978015
+        },
+        "inference_latency_ms": null,
+        "per_class": [
+          {
+            "disease_label": "No Finding",
+            "threshold": 0.21,
+            "auroc": 0.8774304879157958,
+            "average_precision": 0.4725325234023003,
+            "precision": 0.43543046357615894,
+            "recall_sensitivity": 0.6112725159790819,
+            "specificity": 0.9213606226578265,
+            "f1_score": 0.5085810974135847,
+            "confusion_matrix": {
+              "tp": 2104,
+              "fp": 2728,
+              "tn": 31962,
+              "fn": 1338
+            },
+            "support_positive": 3442,
+            "support_negative": 34690,
+            "support_uncertain": 0,
+            "accuracy": 0.8933703975663485,
+            "prevalence_known": 0.09026539389489142
+          },
+          {
+            "disease_label": "Enlarged Cardiomediastinum",
+            "threshold": 0.13,
+            "auroc": 0.6901092345352307,
+            "average_precision": 0.14868266047304898,
+            "precision": 0.15593530668294173,
+            "recall_sensitivity": 0.2765151515151515,
+            "specificity": 0.9192526638446942,
+            "f1_score": 0.19941463414634147,
+            "confusion_matrix": {
+              "tp": 511,
+              "fp": 2766,
+              "tn": 31489,
+              "fn": 1337
+            },
+            "support_positive": 1848,
+            "support_negative": 34255,
+            "support_uncertain": 2029,
+            "accuracy": 0.8863529346591696,
+            "prevalence_known": 0.051186881976567046
+          },
+          {
+            "disease_label": "Cardiomegaly",
+            "threshold": 0.26,
+            "auroc": 0.8751673412681251,
+            "average_precision": 0.5854221240266567,
+            "precision": 0.5321880650994575,
+            "recall_sensitivity": 0.6155615979920519,
+            "specificity": 0.9191436161900297,
+            "f1_score": 0.5708466686063427,
+            "confusion_matrix": {
+              "tp": 2943,
+              "fp": 2587,
+              "tn": 29408,
+              "fn": 1838
+            },
+            "support_positive": 4781,
+            "support_negative": 31995,
+            "support_uncertain": 1356,
+            "accuracy": 0.8796769632368936,
+            "prevalence_known": 0.13000326299760714
+          },
+          {
+            "disease_label": "Lung Opacity",
+            "threshold": 0.35,
+            "auroc": 0.7316807815010732,
+            "average_precision": 0.6977588782549814,
+            "precision": 0.5982686758576466,
+            "recall_sensitivity": 0.8998553287252853,
+            "specificity": 0.39387261488847086,
+            "f1_score": 0.718705867248684,
+            "confusion_matrix": {
+              "tp": 16794,
+              "fp": 11277,
+              "tn": 7328,
+              "fn": 1869
+            },
+            "support_positive": 18663,
+            "support_negative": 18605,
+            "support_uncertain": 864,
+            "accuracy": 0.6472577009767092,
+            "prevalence_known": 0.5007781474723624
+          },
+          {
+            "disease_label": "Lung Lesion",
+            "threshold": 0.13,
+            "auroc": 0.7891665588075395,
+            "average_precision": 0.2002914740553551,
+            "precision": 0.249500998003992,
+            "recall_sensitivity": 0.268048606147248,
+            "specificity": 0.969113660633608,
+            "f1_score": 0.2584424534803584,
+            "confusion_matrix": {
+              "tp": 375,
+              "fp": 1128,
+              "tn": 35393,
+              "fn": 1024
+            },
+            "support_positive": 1399,
+            "support_negative": 36521,
+            "support_uncertain": 212,
+            "accuracy": 0.9432489451476793,
+            "prevalence_known": 0.03689345991561181
+          },
+          {
+            "disease_label": "Edema",
+            "threshold": 0.29,
+            "auroc": 0.8518343109321621,
+            "average_precision": 0.6707092272210211,
+            "precision": 0.5510218819961002,
+            "recall_sensitivity": 0.7769857433808554,
+            "specificity": 0.7610500422784227,
+            "f1_score": 0.6447796509908311,
+            "confusion_matrix": {
+              "tp": 7630,
+              "fp": 6217,
+              "tn": 19801,
+              "fn": 2190
+            },
+            "support_positive": 9820,
+            "support_negative": 26018,
+            "support_uncertain": 2294,
+            "accuracy": 0.7654165969083097,
+            "prevalence_known": 0.27401082649701436
+          },
+          {
+            "disease_label": "Consolidation",
+            "threshold": 0.14,
+            "auroc": 0.7556489724808879,
+            "average_precision": 0.20139219598295166,
+            "precision": 0.18875758543596294,
+            "recall_sensitivity": 0.46171875,
+            "specificity": 0.8347430058555628,
+            "f1_score": 0.2679664475175697,
+            "confusion_matrix": {
+              "tp": 1182,
+              "fp": 5080,
+              "tn": 25660,
+              "fn": 1378
+            },
+            "support_positive": 2560,
+            "support_negative": 30740,
+            "support_uncertain": 4832,
+            "accuracy": 0.806066066066066,
+            "prevalence_known": 0.07687687687687687
+          },
+          {
+            "disease_label": "Pneumonia",
+            "threshold": 0.1,
+            "auroc": 0.7783986285723719,
+            "average_precision": 0.12289057204723894,
+            "precision": 0.18479307025986524,
+            "recall_sensitivity": 0.21145374449339208,
+            "specificity": 0.9752056438628846,
+            "f1_score": 0.19722650231124808,
+            "confusion_matrix": {
+              "tp": 192,
+              "fp": 847,
+              "tn": 33314,
+              "fn": 716
+            },
+            "support_positive": 908,
+            "support_negative": 34161,
+            "support_uncertain": 3063,
+            "accuracy": 0.9554307222903419,
+            "prevalence_known": 0.025891813282386152
+          },
+          {
+            "disease_label": "Atelectasis",
+            "threshold": 0.26,
+            "auroc": 0.721269669845844,
+            "average_precision": 0.35565029618900046,
+            "precision": 0.30711796913887507,
+            "recall_sensitivity": 0.6316328271626003,
+            "specificity": 0.683768126916815,
+            "f1_score": 0.41328495674016186,
+            "confusion_matrix": {
+              "tp": 3702,
+              "fp": 8352,
+              "tn": 18059,
+              "fn": 2159
+            },
+            "support_positive": 5861,
+            "support_negative": 26411,
+            "support_uncertain": 5860,
+            "accuracy": 0.6742997025285077,
+            "prevalence_known": 0.1816125433812593
+          },
+          {
+            "disease_label": "Pneumothorax",
+            "threshold": 0.16,
+            "auroc": 0.8687312768618027,
+            "average_precision": 0.5177949901067901,
+            "precision": 0.47680111914199114,
+            "recall_sensitivity": 0.578173593440769,
+            "specificity": 0.9341587934980341,
+            "f1_score": 0.5226169179657552,
+            "confusion_matrix": {
+              "tp": 2045,
+              "fp": 2244,
+              "tn": 31838,
+              "fn": 1492
+            },
+            "support_positive": 3537,
+            "support_negative": 34082,
+            "support_uncertain": 513,
+            "accuracy": 0.9006884818841543,
+            "prevalence_known": 0.09402163800207342
+          },
+          {
+            "disease_label": "Pleural Effusion",
+            "threshold": 0.35,
+            "auroc": 0.8875442497252493,
+            "average_precision": 0.8431272084729738,
+            "precision": 0.7223618090452262,
+            "recall_sensitivity": 0.8586547201662121,
+            "specificity": 0.7558714759137409,
+            "f1_score": 0.784633639869475,
+            "confusion_matrix": {
+              "tp": 13225,
+              "fp": 5083,
+              "tn": 15738,
+              "fn": 2177
+            },
+            "support_positive": 15402,
+            "support_negative": 20821,
+            "support_uncertain": 1909,
+            "accuracy": 0.799574855754631,
+            "prevalence_known": 0.4251994589073241
+          },
+          {
+            "disease_label": "Pleural Other",
+            "threshold": 0.1,
+            "auroc": 0.8113559764776339,
+            "average_precision": 0.0812154860709114,
+            "precision": 0.15570934256055363,
+            "recall_sensitivity": 0.09719222462203024,
+            "specificity": 0.9934566908018235,
+            "f1_score": 0.1196808510638298,
+            "confusion_matrix": {
+              "tp": 45,
+              "fp": 244,
+              "tn": 37046,
+              "fn": 418
+            },
+            "support_positive": 463,
+            "support_negative": 37290,
+            "support_uncertain": 379,
+            "accuracy": 0.9824649696712844,
+            "prevalence_known": 0.012263926045612269
+          },
+          {
+            "disease_label": "Fracture",
+            "threshold": 0.17,
+            "auroc": 0.7818681037517057,
+            "average_precision": 0.17855160562799496,
+            "precision": 0.2323607427055703,
+            "recall_sensitivity": 0.2929765886287625,
+            "specificity": 0.9603941426029834,
+            "f1_score": 0.2591715976331361,
+            "confusion_matrix": {
+              "tp": 438,
+              "fp": 1447,
+              "tn": 35088,
+              "fn": 1057
+            },
+            "support_positive": 1495,
+            "support_negative": 36535,
+            "support_uncertain": 102,
+            "accuracy": 0.9341572442808309,
+            "prevalence_known": 0.03931107020773074
+          },
+          {
+            "disease_label": "Support Devices",
+            "threshold": 0.41,
+            "auroc": 0.8816621383438872,
+            "average_precision": 0.8846199508851055,
+            "precision": 0.820327868852459,
+            "recall_sensitivity": 0.8816896114269605,
+            "specificity": 0.7531679778992253,
+            "f1_score": 0.8499026224013769,
+            "confusion_matrix": {
+              "tp": 18765,
+              "fp": 4110,
+              "tn": 12541,
+              "fn": 2518
+            },
+            "support_positive": 21283,
+            "support_negative": 16651,
+            "support_uncertain": 198,
+            "accuracy": 0.825275478462593,
+            "prevalence_known": 0.561053408551695
+          }
+        ]
+      },
+      "metrics_at_default_0_5_threshold": {
+        "num_samples": 38132,
+        "num_classes": 14,
+        "total_known_labels": 510237,
+        "total_uncertain_labels": 23611,
+        "complete_known_rows": 23789,
+        "unavailable_roc_classes": [],
+        "overall": {
+          "macro_roc_auc": 0.8072762665013792,
+          "micro_roc_auc": 0.9075058773205207,
+          "weighted_roc_auc": 0.8257447014070429,
+          "weighted_roc_auc_by_known_support": 0.808758091965454,
+          "macro_average_precision": 0.4257599423440236,
+          "macro_f1": 0.32817664070895114,
+          "micro_f1": 0.6453610527479818,
+          "weighted_f1": 0.5983863216207199,
+          "macro_precision": 0.5719361322099493,
+          "micro_precision": 0.7365380300650662,
+          "macro_sensitivity": 0.28460957709901724,
+          "micro_sensitivity": 0.5742712820624959,
+          "macro_specificity": 0.9348630414164506,
+          "label_wise_binary_accuracy": 0.8868643395128146,
+          "hamming_loss_known": 0.11313566048718536,
+          "hamming_loss_strict_complete_rows": 0.1157017348954799,
+          "exact_match_ratio_known_labels": 0.18682471415084442,
+          "exact_match_ratio_strict_complete_rows": 0.15729959224851822
+        },
+        "inference_latency_ms": null,
+        "per_class": [
+          {
+            "disease_label": "No Finding",
+            "threshold": 0.5,
+            "auroc": 0.8774304879157958,
+            "average_precision": 0.4725325234023003,
+            "precision": 0.6273291925465838,
+            "recall_sensitivity": 0.205403834979663,
+            "specificity": 0.9878927644854425,
+            "f1_score": 0.3094769096082294,
+            "confusion_matrix": {
+              "tp": 707,
+              "fp": 420,
+              "tn": 34270,
+              "fn": 2735
+            },
+            "support_positive": 3442,
+            "support_negative": 34690,
+            "support_uncertain": 0,
+            "accuracy": 0.9172610930452114,
+            "prevalence_known": 0.09026539389489142
+          },
+          {
+            "disease_label": "Enlarged Cardiomediastinum",
+            "threshold": 0.5,
+            "auroc": 0.6901092345352307,
+            "average_precision": 0.14868266047304898,
+            "precision": 0.43478260869565216,
+            "recall_sensitivity": 0.03787878787878788,
+            "specificity": 0.9973434535104364,
+            "f1_score": 0.06968641114982578,
+            "confusion_matrix": {
+              "tp": 70,
+              "fp": 91,
+              "tn": 34164,
+              "fn": 1778
+            },
+            "support_positive": 1848,
+            "support_negative": 34255,
+            "support_uncertain": 2029,
+            "accuracy": 0.9482314489100628,
+            "prevalence_known": 0.051186881976567046
+          },
+          {
+            "disease_label": "Cardiomegaly",
+            "threshold": 0.5,
+            "auroc": 0.8751673412681251,
+            "average_precision": 0.5854221240266567,
+            "precision": 0.6833855799373041,
+            "recall_sensitivity": 0.36477724325454924,
+            "specificity": 0.9747460540709486,
+            "f1_score": 0.47565798445383883,
+            "confusion_matrix": {
+              "tp": 1744,
+              "fp": 808,
+              "tn": 31187,
+              "fn": 3037
+            },
+            "support_positive": 4781,
+            "support_negative": 31995,
+            "support_uncertain": 1356,
+            "accuracy": 0.8954481183380466,
+            "prevalence_known": 0.13000326299760714
+          },
+          {
+            "disease_label": "Lung Opacity",
+            "threshold": 0.5,
+            "auroc": 0.7316807815010732,
+            "average_precision": 0.6977588782549814,
+            "precision": 0.6614864523941673,
+            "recall_sensitivity": 0.7024594116701495,
+            "specificity": 0.6393980112872883,
+            "f1_score": 0.6813575178005301,
+            "confusion_matrix": {
+              "tp": 13110,
+              "fp": 6709,
+              "tn": 11896,
+              "fn": 5553
+            },
+            "support_positive": 18663,
+            "support_negative": 18605,
+            "support_uncertain": 864,
+            "accuracy": 0.6709777825480305,
+            "prevalence_known": 0.5007781474723624
+          },
+          {
+            "disease_label": "Lung Lesion",
+            "threshold": 0.5,
+            "auroc": 0.7891665588075395,
+            "average_precision": 0.2002914740553551,
+            "precision": 0.6046511627906976,
+            "recall_sensitivity": 0.05575411007862759,
+            "specificity": 0.998603543166945,
+            "f1_score": 0.10209424083769633,
+            "confusion_matrix": {
+              "tp": 78,
+              "fp": 51,
+              "tn": 36470,
+              "fn": 1321
+            },
+            "support_positive": 1399,
+            "support_negative": 36521,
+            "support_uncertain": 212,
+            "accuracy": 0.9638185654008439,
+            "prevalence_known": 0.03689345991561181
+          },
+          {
+            "disease_label": "Edema",
+            "threshold": 0.5,
+            "auroc": 0.8518343109321621,
+            "average_precision": 0.6707092272210211,
+            "precision": 0.6600235849056604,
+            "recall_sensitivity": 0.569959266802444,
+            "specificity": 0.8891920977784611,
+            "f1_score": 0.6116939890710382,
+            "confusion_matrix": {
+              "tp": 5597,
+              "fp": 2883,
+              "tn": 23135,
+              "fn": 4223
+            },
+            "support_positive": 9820,
+            "support_negative": 26018,
+            "support_uncertain": 2294,
+            "accuracy": 0.8017188459177409,
+            "prevalence_known": 0.27401082649701436
+          },
+          {
+            "disease_label": "Consolidation",
+            "threshold": 0.5,
+            "auroc": 0.7556489724808879,
+            "average_precision": 0.20139219598295166,
+            "precision": 0.3951612903225806,
+            "recall_sensitivity": 0.019140625,
+            "specificity": 0.9975601821730644,
+            "f1_score": 0.03651266766020864,
+            "confusion_matrix": {
+              "tp": 49,
+              "fp": 75,
+              "tn": 30665,
+              "fn": 2511
+            },
+            "support_positive": 2560,
+            "support_negative": 30740,
+            "support_uncertain": 4832,
+            "accuracy": 0.9223423423423424,
+            "prevalence_known": 0.07687687687687687
+          },
+          {
+            "disease_label": "Pneumonia",
+            "threshold": 0.5,
+            "auroc": 0.7783986285723719,
+            "average_precision": 0.12289057204723894,
+            "precision": 0.2972972972972973,
+            "recall_sensitivity": 0.012114537444933921,
+            "specificity": 0.999238898158719,
+            "f1_score": 0.02328042328042328,
+            "confusion_matrix": {
+              "tp": 11,
+              "fp": 26,
+              "tn": 34135,
+              "fn": 897
+            },
+            "support_positive": 908,
+            "support_negative": 34161,
+            "support_uncertain": 3063,
+            "accuracy": 0.9736804585246229,
+            "prevalence_known": 0.025891813282386152
+          },
+          {
+            "disease_label": "Atelectasis",
+            "threshold": 0.5,
+            "auroc": 0.721269669845844,
+            "average_precision": 0.35565029618900046,
+            "precision": 0.47533009034051427,
+            "recall_sensitivity": 0.11670363419211739,
+            "specificity": 0.9714134262239219,
+            "f1_score": 0.1873972602739726,
+            "confusion_matrix": {
+              "tp": 684,
+              "fp": 755,
+              "tn": 25656,
+              "fn": 5177
+            },
+            "support_positive": 5861,
+            "support_negative": 26411,
+            "support_uncertain": 5860,
+            "accuracy": 0.8161874070401587,
+            "prevalence_known": 0.1816125433812593
+          },
+          {
+            "disease_label": "Pneumothorax",
+            "threshold": 0.5,
+            "auroc": 0.8687312768618027,
+            "average_precision": 0.5177949901067901,
+            "precision": 0.7650050864699899,
+            "recall_sensitivity": 0.21260955612100652,
+            "specificity": 0.9932222287424447,
+            "f1_score": 0.3327433628318584,
+            "confusion_matrix": {
+              "tp": 752,
+              "fp": 231,
+              "tn": 33851,
+              "fn": 2785
+            },
+            "support_positive": 3537,
+            "support_negative": 34082,
+            "support_uncertain": 513,
+            "accuracy": 0.9198277466174007,
+            "prevalence_known": 0.09402163800207342
+          },
+          {
+            "disease_label": "Pleural Effusion",
+            "threshold": 0.5,
+            "auroc": 0.8875442497252493,
+            "average_precision": 0.8431272084729738,
+            "precision": 0.785651139068344,
+            "recall_sensitivity": 0.7500973899493573,
+            "specificity": 0.84861437971279,
+            "f1_score": 0.7674627163118212,
+            "confusion_matrix": {
+              "tp": 11553,
+              "fp": 3152,
+              "tn": 17669,
+              "fn": 3849
+            },
+            "support_positive": 15402,
+            "support_negative": 20821,
+            "support_uncertain": 1909,
+            "accuracy": 0.8067250089722,
+            "prevalence_known": 0.4251994589073241
+          },
+          {
+            "disease_label": "Pleural Other",
+            "threshold": 0.5,
+            "auroc": 0.8113559764776339,
+            "average_precision": 0.0812154860709114,
+            "precision": 0.38461538461538464,
+            "recall_sensitivity": 0.01079913606911447,
+            "specificity": 0.9997854652721909,
+            "f1_score": 0.02100840336134454,
+            "confusion_matrix": {
+              "tp": 5,
+              "fp": 8,
+              "tn": 37282,
+              "fn": 458
+            },
+            "support_positive": 463,
+            "support_negative": 37290,
+            "support_uncertain": 379,
+            "accuracy": 0.9876566100707228,
+            "prevalence_known": 0.012263926045612269
+          },
+          {
+            "disease_label": "Fracture",
+            "threshold": 0.5,
+            "auroc": 0.7818681037517057,
+            "average_precision": 0.17855160562799496,
+            "precision": 0.39072847682119205,
+            "recall_sensitivity": 0.07892976588628763,
+            "specificity": 0.9949637334063227,
+            "f1_score": 0.13132999443516974,
+            "confusion_matrix": {
+              "tp": 118,
+              "fp": 184,
+              "tn": 36351,
+              "fn": 1377
+            },
+            "support_positive": 1495,
+            "support_negative": 36535,
+            "support_uncertain": 102,
+            "accuracy": 0.9589534577964764,
+            "prevalence_known": 0.03931107020773074
+          },
+          {
+            "disease_label": "Support Devices",
+            "threshold": 0.5,
+            "auroc": 0.8816621383438872,
+            "average_precision": 0.8846199508851055,
+            "precision": 0.841658504733921,
+            "recall_sensitivity": 0.8479067800592022,
+            "specificity": 0.7961083418413308,
+            "f1_score": 0.8447710888493587,
+            "confusion_matrix": {
+              "tp": 18046,
+              "fp": 3395,
+              "tn": 13256,
+              "fn": 3237
+            },
+            "support_positive": 21283,
+            "support_negative": 16651,
+            "support_uncertain": 198,
+            "accuracy": 0.825170032161122,
+            "prevalence_known": 0.561053408551695
+          }
+        ]
+      }
+    },
+    "official_validation": {
+      "manifest_path": "data/manifests/chexpert_official_valid_clean.csv",
+      "source": "newly_calculated_live_forward_pass",
+      "metrics_at_dev_tuned_thresholds": {
+        "num_samples": 202,
+        "num_classes": 14,
+        "total_known_labels": 2828,
+        "total_uncertain_labels": 0,
+        "complete_known_rows": 202,
+        "unavailable_roc_classes": [
+          "Fracture"
+        ],
+        "overall": {
+          "macro_roc_auc": 0.8515611610436942,
+          "micro_roc_auc": 0.8611393247470559,
+          "weighted_roc_auc": 0.8233405129019548,
+          "weighted_roc_auc_by_known_support": 0.8515611610436943,
+          "macro_average_precision": 0.5578657306076694,
+          "macro_f1": 0.4294189266882498,
+          "micro_f1": 0.6394112837285364,
+          "weighted_f1": 0.6087610369499025,
+          "macro_precision": 0.48016374438338383,
+          "micro_precision": 0.6741379310344827,
+          "macro_sensitivity": 0.4570214359053644,
+          "micro_sensitivity": 0.6080870917573873,
+          "macro_specificity": 0.900836263088142,
+          "label_wise_binary_accuracy": 0.844059405940594,
+          "hamming_loss_known": 0.15594059405940594,
+          "hamming_loss_strict_complete_rows": 0.15594059405940594,
+          "exact_match_ratio_known_labels": 0.12871287128712872,
+          "exact_match_ratio_strict_complete_rows": 0.12871287128712872
+        },
+        "inference_latency_ms": {
+          "mean_ms": 140.76279504898946,
+          "median_ms": 134.5872687488736,
+          "p95_ms": 154.58496562496293,
+          "samples": 202
+        },
+        "per_class": [
+          {
+            "disease_label": "No Finding",
+            "threshold": 0.21,
+            "auroc": 0.8791520979020978,
+            "average_precision": 0.4197235599251663,
+            "precision": 0.3958333333333333,
+            "recall_sensitivity": 0.7307692307692307,
+            "specificity": 0.8352272727272727,
+            "f1_score": 0.5135135135135135,
+            "confusion_matrix": {
+              "tp": 19,
+              "fp": 29,
+              "tn": 147,
+              "fn": 7
+            },
+            "support_positive": 26,
+            "support_negative": 176,
+            "support_uncertain": 0,
+            "accuracy": 0.8217821782178217,
+            "prevalence_known": 0.12871287128712872
+          },
+          {
+            "disease_label": "Enlarged Cardiomediastinum",
+            "threshold": 0.13,
+            "auroc": 0.5342169857633775,
+            "average_precision": 0.5808197049773612,
+            "precision": 0.7058823529411765,
+            "recall_sensitivity": 0.11428571428571428,
+            "specificity": 0.9484536082474226,
+            "f1_score": 0.19672131147540983,
+            "confusion_matrix": {
+              "tp": 12,
+              "fp": 5,
+              "tn": 92,
+              "fn": 93
+            },
+            "support_positive": 105,
+            "support_negative": 97,
+            "support_uncertain": 0,
+            "accuracy": 0.5148514851485149,
+            "prevalence_known": 0.5198019801980198
+          },
+          {
+            "disease_label": "Cardiomegaly",
+            "threshold": 0.26,
+            "auroc": 0.8272058823529411,
+            "average_precision": 0.7731058283200823,
+            "precision": 1.0,
+            "recall_sensitivity": 0.2727272727272727,
+            "specificity": 1.0,
+            "f1_score": 0.42857142857142855,
+            "confusion_matrix": {
+              "tp": 18,
+              "fp": 0,
+              "tn": 136,
+              "fn": 48
+            },
+            "support_positive": 66,
+            "support_negative": 136,
+            "support_uncertain": 0,
+            "accuracy": 0.7623762376237624,
+            "prevalence_known": 0.32673267326732675
+          },
+          {
+            "disease_label": "Lung Opacity",
+            "threshold": 0.35,
+            "auroc": 0.9036701860231272,
+            "average_precision": 0.9365225080937516,
+            "precision": 0.8145161290322581,
+            "recall_sensitivity": 0.8632478632478633,
+            "specificity": 0.7294117647058823,
+            "f1_score": 0.8381742738589212,
+            "confusion_matrix": {
+              "tp": 101,
+              "fp": 23,
+              "tn": 62,
+              "fn": 16
+            },
+            "support_positive": 117,
+            "support_negative": 85,
+            "support_uncertain": 0,
+            "accuracy": 0.806930693069307,
+            "prevalence_known": 0.5792079207920792
+          },
+          {
+            "disease_label": "Lung Lesion",
+            "threshold": 0.13,
+            "auroc": 0.9104477611940298,
+            "average_precision": 0.05263157894736842,
+            "precision": 0.0,
+            "recall_sensitivity": 0.0,
+            "specificity": 0.9601990049751243,
+            "f1_score": 0.0,
+            "confusion_matrix": {
+              "tp": 0,
+              "fp": 8,
+              "tn": 193,
+              "fn": 1
+            },
+            "support_positive": 1,
+            "support_negative": 201,
+            "support_uncertain": 0,
+            "accuracy": 0.9554455445544554,
+            "prevalence_known": 0.0049504950495049506
+          },
+          {
+            "disease_label": "Edema",
+            "threshold": 0.29,
+            "auroc": 0.9367559523809523,
+            "average_precision": 0.8154981138966108,
+            "precision": 0.6666666666666666,
+            "recall_sensitivity": 0.9047619047619048,
+            "specificity": 0.88125,
+            "f1_score": 0.7676767676767676,
+            "confusion_matrix": {
+              "tp": 38,
+              "fp": 19,
+              "tn": 141,
+              "fn": 4
+            },
+            "support_positive": 42,
+            "support_negative": 160,
+            "support_uncertain": 0,
+            "accuracy": 0.8861386138613861,
+            "prevalence_known": 0.2079207920792079
+          },
+          {
+            "disease_label": "Consolidation",
+            "threshold": 0.14,
+            "auroc": 0.9215073529411765,
+            "average_precision": 0.6719447262358955,
+            "precision": 0.5428571428571428,
+            "recall_sensitivity": 0.59375,
+            "specificity": 0.9058823529411765,
+            "f1_score": 0.5671641791044776,
+            "confusion_matrix": {
+              "tp": 19,
+              "fp": 16,
+              "tn": 154,
+              "fn": 13
+            },
+            "support_positive": 32,
+            "support_negative": 170,
+            "support_uncertain": 0,
+            "accuracy": 0.8564356435643564,
+            "prevalence_known": 0.15841584158415842
+          },
+          {
+            "disease_label": "Pneumonia",
+            "threshold": 0.1,
+            "auroc": 0.806701030927835,
+            "average_precision": 0.1853073439407111,
+            "precision": 0.14285714285714285,
+            "recall_sensitivity": 0.125,
+            "specificity": 0.9690721649484536,
+            "f1_score": 0.13333333333333333,
+            "confusion_matrix": {
+              "tp": 1,
+              "fp": 6,
+              "tn": 188,
+              "fn": 7
+            },
+            "support_positive": 8,
+            "support_negative": 194,
+            "support_uncertain": 0,
+            "accuracy": 0.9356435643564357,
+            "prevalence_known": 0.039603960396039604
+          },
+          {
+            "disease_label": "Atelectasis",
+            "threshold": 0.26,
+            "auroc": 0.746246719160105,
+            "average_precision": 0.5911642126578718,
+            "precision": 0.5857142857142857,
+            "recall_sensitivity": 0.5466666666666666,
+            "specificity": 0.7716535433070866,
+            "f1_score": 0.5655172413793104,
+            "confusion_matrix": {
+              "tp": 41,
+              "fp": 29,
+              "tn": 98,
+              "fn": 34
+            },
+            "support_positive": 75,
+            "support_negative": 127,
+            "support_uncertain": 0,
+            "accuracy": 0.6881188118811881,
+            "prevalence_known": 0.3712871287128713
+          },
+          {
+            "disease_label": "Pneumothorax",
+            "threshold": 0.16,
+            "auroc": 0.8007326007326007,
+            "average_precision": 0.34056750755042975,
+            "precision": 0.26666666666666666,
+            "recall_sensitivity": 0.5714285714285714,
+            "specificity": 0.9435897435897436,
+            "f1_score": 0.36363636363636365,
+            "confusion_matrix": {
+              "tp": 4,
+              "fp": 11,
+              "tn": 184,
+              "fn": 3
+            },
+            "support_positive": 7,
+            "support_negative": 195,
+            "support_uncertain": 0,
+            "accuracy": 0.9306930693069307,
+            "prevalence_known": 0.034653465346534656
+          },
+          {
+            "disease_label": "Pleural Effusion",
+            "threshold": 0.35,
+            "auroc": 0.9303668478260869,
+            "average_precision": 0.8759385319236205,
+            "precision": 0.7727272727272727,
+            "recall_sensitivity": 0.796875,
+            "specificity": 0.8913043478260869,
+            "f1_score": 0.7846153846153846,
+            "confusion_matrix": {
+              "tp": 51,
+              "fp": 15,
+              "tn": 123,
+              "fn": 13
+            },
+            "support_positive": 64,
+            "support_negative": 138,
+            "support_uncertain": 0,
+            "accuracy": 0.8613861386138614,
+            "prevalence_known": 0.31683168316831684
+          },
+          {
+            "disease_label": "Pleural Other",
+            "threshold": 0.1,
+            "auroc": 0.945273631840796,
+            "average_precision": 0.08333333333333333,
+            "precision": 0.0,
+            "recall_sensitivity": 0.0,
+            "specificity": 0.9850746268656716,
+            "f1_score": 0.0,
+            "confusion_matrix": {
+              "tp": 0,
+              "fp": 3,
+              "tn": 198,
+              "fn": 1
+            },
+            "support_positive": 1,
+            "support_negative": 201,
+            "support_uncertain": 0,
+            "accuracy": 0.9801980198019802,
+            "prevalence_known": 0.0049504950495049506
+          },
+          {
+            "disease_label": "Fracture",
+            "threshold": 0.17,
+            "auroc": null,
+            "average_precision": null,
+            "precision": 0.0,
+            "recall_sensitivity": 0.0,
+            "specificity": 0.9653465346534653,
+            "f1_score": 0.0,
+            "confusion_matrix": {
+              "tp": 0,
+              "fp": 7,
+              "tn": 195,
+              "fn": 0
+            },
+            "support_positive": 0,
+            "support_negative": 202,
+            "support_uncertain": 0,
+            "accuracy": 0.9653465346534653,
+            "prevalence_known": 0.0
+          },
+          {
+            "disease_label": "Support Devices",
+            "threshold": 0.41,
+            "auroc": 0.9280180445228989,
+            "average_precision": 0.9256975480975013,
+            "precision": 0.8285714285714286,
+            "recall_sensitivity": 0.8787878787878788,
+            "specificity": 0.8252427184466019,
+            "f1_score": 0.8529411764705882,
+            "confusion_matrix": {
+              "tp": 87,
+              "fp": 18,
+              "tn": 85,
+              "fn": 12
+            },
+            "support_positive": 99,
+            "support_negative": 103,
+            "support_uncertain": 0,
+            "accuracy": 0.8514851485148515,
+            "prevalence_known": 0.4900990099009901
+          }
+        ]
+      },
+      "metrics_at_default_0_5_threshold": {
+        "num_samples": 202,
+        "num_classes": 14,
+        "total_known_labels": 2828,
+        "total_uncertain_labels": 0,
+        "complete_known_rows": 202,
+        "unavailable_roc_classes": [
+          "Fracture"
+        ],
+        "overall": {
+          "macro_roc_auc": 0.8515611610436942,
+          "micro_roc_auc": 0.8611393247470559,
+          "weighted_roc_auc": 0.8233405129019548,
+          "weighted_roc_auc_by_known_support": 0.8515611610436943,
+          "macro_average_precision": 0.5578657306076694,
+          "macro_f1": 0.30136056394941385,
+          "micro_f1": 0.5408805031446541,
+          "weighted_f1": 0.45784789260265685,
+          "macro_precision": 0.5026703483225222,
+          "micro_precision": 0.8295819935691319,
+          "macro_sensitivity": 0.2589337101390673,
+          "micro_sensitivity": 0.401244167962675,
+          "macro_specificity": 0.9694069790377272,
+          "label_wise_binary_accuracy": 0.8451202263083452,
+          "hamming_loss_known": 0.15487977369165487,
+          "hamming_loss_strict_complete_rows": 0.15487977369165487,
+          "exact_match_ratio_known_labels": 0.16831683168316833,
+          "exact_match_ratio_strict_complete_rows": 0.16831683168316833
+        },
+        "inference_latency_ms": null,
+        "per_class": [
+          {
+            "disease_label": "No Finding",
+            "threshold": 0.5,
+            "auroc": 0.8791520979020978,
+            "average_precision": 0.4197235599251663,
+            "precision": 0.5833333333333334,
+            "recall_sensitivity": 0.2692307692307692,
+            "specificity": 0.9715909090909091,
+            "f1_score": 0.3684210526315789,
+            "confusion_matrix": {
+              "tp": 7,
+              "fp": 5,
+              "tn": 171,
+              "fn": 19
+            },
+            "support_positive": 26,
+            "support_negative": 176,
+            "support_uncertain": 0,
+            "accuracy": 0.8811881188118812,
+            "prevalence_known": 0.12871287128712872
+          },
+          {
+            "disease_label": "Enlarged Cardiomediastinum",
+            "threshold": 0.5,
+            "auroc": 0.5342169857633775,
+            "average_precision": 0.5808197049773612,
+            "precision": 1.0,
+            "recall_sensitivity": 0.01904761904761905,
+            "specificity": 1.0,
+            "f1_score": 0.037383177570093455,
+            "confusion_matrix": {
+              "tp": 2,
+              "fp": 0,
+              "tn": 97,
+              "fn": 103
+            },
+            "support_positive": 105,
+            "support_negative": 97,
+            "support_uncertain": 0,
+            "accuracy": 0.4900990099009901,
+            "prevalence_known": 0.5198019801980198
+          },
+          {
+            "disease_label": "Cardiomegaly",
+            "threshold": 0.5,
+            "auroc": 0.8272058823529411,
+            "average_precision": 0.7731058283200823,
+            "precision": 1.0,
+            "recall_sensitivity": 0.13636363636363635,
+            "specificity": 1.0,
+            "f1_score": 0.24,
+            "confusion_matrix": {
+              "tp": 9,
+              "fp": 0,
+              "tn": 136,
+              "fn": 57
+            },
+            "support_positive": 66,
+            "support_negative": 136,
+            "support_uncertain": 0,
+            "accuracy": 0.7178217821782178,
+            "prevalence_known": 0.32673267326732675
+          },
+          {
+            "disease_label": "Lung Opacity",
+            "threshold": 0.5,
+            "auroc": 0.9036701860231272,
+            "average_precision": 0.9365225080937516,
+            "precision": 0.9111111111111111,
+            "recall_sensitivity": 0.7008547008547008,
+            "specificity": 0.9058823529411765,
+            "f1_score": 0.7922705314009661,
+            "confusion_matrix": {
+              "tp": 82,
+              "fp": 8,
+              "tn": 77,
+              "fn": 35
+            },
+            "support_positive": 117,
+            "support_negative": 85,
+            "support_uncertain": 0,
+            "accuracy": 0.7871287128712872,
+            "prevalence_known": 0.5792079207920792
+          },
+          {
+            "disease_label": "Lung Lesion",
+            "threshold": 0.5,
+            "auroc": 0.9104477611940298,
+            "average_precision": 0.05263157894736842,
+            "precision": 0.0,
+            "recall_sensitivity": 0.0,
+            "specificity": 0.9950248756218906,
+            "f1_score": 0.0,
+            "confusion_matrix": {
+              "tp": 0,
+              "fp": 1,
+              "tn": 200,
+              "fn": 1
+            },
+            "support_positive": 1,
+            "support_negative": 201,
+            "support_uncertain": 0,
+            "accuracy": 0.9900990099009901,
+            "prevalence_known": 0.0049504950495049506
+          },
+          {
+            "disease_label": "Edema",
+            "threshold": 0.5,
+            "auroc": 0.9367559523809523,
+            "average_precision": 0.8154981138966108,
+            "precision": 0.7297297297297297,
+            "recall_sensitivity": 0.6428571428571429,
+            "specificity": 0.9375,
+            "f1_score": 0.6835443037974683,
+            "confusion_matrix": {
+              "tp": 27,
+              "fp": 10,
+              "tn": 150,
+              "fn": 15
+            },
+            "support_positive": 42,
+            "support_negative": 160,
+            "support_uncertain": 0,
+            "accuracy": 0.8762376237623762,
+            "prevalence_known": 0.2079207920792079
+          },
+          {
+            "disease_label": "Consolidation",
+            "threshold": 0.5,
+            "auroc": 0.9215073529411765,
+            "average_precision": 0.6719447262358955,
+            "precision": 0.0,
+            "recall_sensitivity": 0.0,
+            "specificity": 1.0,
+            "f1_score": 0.0,
+            "confusion_matrix": {
+              "tp": 0,
+              "fp": 0,
+              "tn": 170,
+              "fn": 32
+            },
+            "support_positive": 32,
+            "support_negative": 170,
+            "support_uncertain": 0,
+            "accuracy": 0.8415841584158416,
+            "prevalence_known": 0.15841584158415842
+          },
+          {
+            "disease_label": "Pneumonia",
+            "threshold": 0.5,
+            "auroc": 0.806701030927835,
+            "average_precision": 0.1853073439407111,
+            "precision": 0.0,
+            "recall_sensitivity": 0.0,
+            "specificity": 1.0,
+            "f1_score": 0.0,
+            "confusion_matrix": {
+              "tp": 0,
+              "fp": 0,
+              "tn": 194,
+              "fn": 8
+            },
+            "support_positive": 8,
+            "support_negative": 194,
+            "support_uncertain": 0,
+            "accuracy": 0.9603960396039604,
+            "prevalence_known": 0.039603960396039604
+          },
+          {
+            "disease_label": "Atelectasis",
+            "threshold": 0.5,
+            "auroc": 0.746246719160105,
+            "average_precision": 0.5911642126578718,
+            "precision": 0.6,
+            "recall_sensitivity": 0.08,
+            "specificity": 0.968503937007874,
+            "f1_score": 0.1411764705882353,
+            "confusion_matrix": {
+              "tp": 6,
+              "fp": 4,
+              "tn": 123,
+              "fn": 69
+            },
+            "support_positive": 75,
+            "support_negative": 127,
+            "support_uncertain": 0,
+            "accuracy": 0.6386138613861386,
+            "prevalence_known": 0.3712871287128713
+          },
+          {
+            "disease_label": "Pneumothorax",
+            "threshold": 0.5,
+            "auroc": 0.8007326007326007,
+            "average_precision": 0.34056750755042975,
+            "precision": 0.5,
+            "recall_sensitivity": 0.2857142857142857,
+            "specificity": 0.9897435897435898,
+            "f1_score": 0.36363636363636365,
+            "confusion_matrix": {
+              "tp": 2,
+              "fp": 2,
+              "tn": 193,
+              "fn": 5
+            },
+            "support_positive": 7,
+            "support_negative": 195,
+            "support_uncertain": 0,
+            "accuracy": 0.9653465346534653,
+            "prevalence_known": 0.034653465346534656
+          },
+          {
+            "disease_label": "Pleural Effusion",
+            "threshold": 0.5,
+            "auroc": 0.9303668478260869,
+            "average_precision": 0.8759385319236205,
+            "precision": 0.8653846153846154,
+            "recall_sensitivity": 0.703125,
+            "specificity": 0.9492753623188406,
+            "f1_score": 0.7758620689655172,
+            "confusion_matrix": {
+              "tp": 45,
+              "fp": 7,
+              "tn": 131,
+              "fn": 19
+            },
+            "support_positive": 64,
+            "support_negative": 138,
+            "support_uncertain": 0,
+            "accuracy": 0.8712871287128713,
+            "prevalence_known": 0.31683168316831684
+          },
+          {
+            "disease_label": "Pleural Other",
+            "threshold": 0.5,
+            "auroc": 0.945273631840796,
+            "average_precision": 0.08333333333333333,
+            "precision": 0.0,
+            "recall_sensitivity": 0.0,
+            "specificity": 1.0,
+            "f1_score": 0.0,
+            "confusion_matrix": {
+              "tp": 0,
+              "fp": 0,
+              "tn": 201,
+              "fn": 1
+            },
+            "support_positive": 1,
+            "support_negative": 201,
+            "support_uncertain": 0,
+            "accuracy": 0.995049504950495,
+            "prevalence_known": 0.0049504950495049506
+          },
+          {
+            "disease_label": "Fracture",
+            "threshold": 0.5,
+            "auroc": null,
+            "average_precision": null,
+            "precision": 0.0,
+            "recall_sensitivity": 0.0,
+            "specificity": 0.9900990099009901,
+            "f1_score": 0.0,
+            "confusion_matrix": {
+              "tp": 0,
+              "fp": 2,
+              "tn": 200,
+              "fn": 0
+            },
+            "support_positive": 0,
+            "support_negative": 202,
+            "support_uncertain": 0,
+            "accuracy": 0.9900990099009901,
+            "prevalence_known": 0.0
+          },
+          {
+            "disease_label": "Support Devices",
+            "threshold": 0.5,
+            "auroc": 0.9280180445228989,
+            "average_precision": 0.9256975480975013,
+            "precision": 0.8478260869565217,
+            "recall_sensitivity": 0.7878787878787878,
+            "specificity": 0.8640776699029126,
+            "f1_score": 0.8167539267015707,
+            "confusion_matrix": {
+              "tp": 78,
+              "fp": 14,
+              "tn": 89,
+              "fn": 21
+            },
+            "support_positive": 99,
+            "support_negative": 103,
+            "support_uncertain": 0,
+            "accuracy": 0.8267326732673267,
+            "prevalence_known": 0.4900990099009901
+          }
+        ]
+      }
+    }
+  }
+}

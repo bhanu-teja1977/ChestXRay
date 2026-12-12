@@ -1,21 +1,31 @@
-# Database, Keys & Environment files
+# Database, Keys, Secrets & Environment files
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
 frontend/.env
+frontend/.env.*
 *.db
 *.sqlite
 *.sqlite3
 *.pem
 *.key
+*.p12
+*.pfx
+*.secret
+kaggle.json
+credentials.json
+secrets/
 
 # Python
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
 .venv/
 venv/
+env/
 backend/.venv/
 .pytest_cache/
 .mypy_cache/
@@ -26,6 +36,8 @@ htmlcov/
 # Node / Frontend
 node_modules/
 frontend/node_modules/
+dist/
+build/
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
@@ -40,14 +52,21 @@ manifests/
 *.dicom
 *.pt
 *.pth
+*.h5
+*.hdf5
+*.ckpt
 *.safetensors
 *.resume.pt
 *.tmp
+*.temp
+*.bak
 artifacts/smoke_test/
 !checkpoints/.gitkeep
+!backend/ml/checkpoints/.gitkeep
 
 # Logs, Local Tool State & OS files
 *.log
+*.pid
 *.tsbuildinfo
 .DS_Store
 Thumbs.db

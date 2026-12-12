@@ -15,6 +15,7 @@ from app.ml.checkpoint_loader import (
     ModelRuntimeStatus,
     inspect_comparison_swin_status,
     load_primary_model,
+    resolve_torch_device,
 )
 from app.ml.constants import (
     AI_CLINICAL_DISCLAIMER,
@@ -54,20 +55,24 @@ class InferenceEngine:
         self._lock = threading.Lock()
         self._cached_mode: str | None = None
         self._cached_ckpt: str | None = None
+        self._cached_device: str | None = None
         self._loaded: LoadedPrimaryModel | None = None
 
     def get_primary_loaded(self, force_reload: bool = False) -> LoadedPrimaryModel:
         with self._lock:
             ckpt_str = str(self.settings.resolved_densenet_checkpoint)
+            device_key = self.settings.MODEL_DEVICE.strip().lower()
             if (
                 force_reload
                 or self._loaded is None
                 or self._cached_mode != self.settings.MODEL_RUNTIME_MODE
                 or self._cached_ckpt != ckpt_str
+                or self._cached_device != device_key
             ):
                 self._loaded = load_primary_model(self.settings)
                 self._cached_mode = self.settings.MODEL_RUNTIME_MODE
                 self._cached_ckpt = ckpt_str
+                self._cached_device = device_key
             return self._loaded
 
     def get_primary_status(self) -> ModelRuntimeStatus:
@@ -83,7 +88,7 @@ class InferenceEngine:
             raise ModelUnavailableError(status.message)
 
         tensor, _, _ = preprocess_image_bytes(raw_bytes, file_format)
-        device = torch.device(self.settings.MODEL_DEVICE)
+        device = resolve_torch_device(self.settings.MODEL_DEVICE)
         tensor = tensor.to(device)
 
         start = time.perf_counter()
@@ -157,7 +162,7 @@ class InferenceEngine:
 
         class_idx = status.labels.index(disease_label)
         tensor, original_rgb, _ = preprocess_image_bytes(raw_bytes, file_format)
-        generator = GradCAMGenerator(loaded.model, torch.device(self.settings.MODEL_DEVICE))
+        generator = GradCAMGenerator(loaded.model, resolve_torch_device(self.settings.MODEL_DEVICE))
         output = generator.generate(
             input_tensor=tensor,
             original_rgb=original_rgb,

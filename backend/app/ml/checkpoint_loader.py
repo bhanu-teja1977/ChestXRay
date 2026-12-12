@@ -96,6 +96,19 @@ def _validate_preprocessing_metadata(payload: dict[str, Any]) -> None:
             raise ValueError(f"Checkpoint normalization_std {std} does not match ImageNet std.")
 
 
+def resolve_torch_device(device_spec: str) -> torch.device:
+    """Resolve configured inference device ('auto', 'cpu', 'cuda', or 'cuda:<idx>')."""
+    normalized = (device_spec or "auto").strip().lower()
+    if normalized == "auto":
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if normalized.startswith("cuda") and not torch.cuda.is_available():
+        raise ValueError(
+            f"MODEL_DEVICE={device_spec!r} requested, but CUDA is unavailable on this host. "
+            "Set MODEL_DEVICE=cpu or auto."
+        )
+    return torch.device(normalized)
+
+
 def _load_verified_checkpoint(
     checkpoint_path: Path,
     expected_arch: str,
@@ -130,7 +143,6 @@ def load_primary_model(settings: Settings) -> LoadedPrimaryModel:
 
 def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
     ckpt_path = settings.resolved_densenet_checkpoint
-    device = torch.device(settings.MODEL_DEVICE)
     instructions = (
         "Provide a fine-tuned DenseNet-121 CXR checkpoint at the configured MODEL_CHECKPOINT_PATH "
         "with trained_for_cxr=True metadata (see docs/MODEL_WEIGHTS_GUIDE.md). "
@@ -139,6 +151,7 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
 
     if ckpt_path.exists():
         try:
+            device = resolve_torch_device(settings.MODEL_DEVICE)
             payload, thresholds = _load_verified_checkpoint(
                 ckpt_path,
                 expected_arch="densenet121",
@@ -150,6 +163,14 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
             model.load_state_dict(payload["state_dict"], strict=True)
             model.to(device)
             model.eval()
+            best_epoch = payload.get("best_epoch")
+            if isinstance(best_epoch, int) and best_epoch > 0:
+                status_message = (
+                    f"Trained Chest X-ray DenseNet-121 checkpoint loaded (intermediate research "
+                    f"checkpoint, best_epoch={best_epoch}; not clinically validated)."
+                )
+            else:
+                status_message = "Trained Chest X-ray DenseNet-121 checkpoint loaded and ready."
             return LoadedPrimaryModel(
                 model=model,
                 status=ModelRuntimeStatus(
@@ -164,7 +185,7 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
                     checkpoint_exists=True,
                     training_dataset=payload.get("training_dataset"),
                     status_code="TRAINED_CHECKPOINT_READY",
-                    message="Trained Chest X-ray DenseNet-121 checkpoint loaded and ready.",
+                    message=status_message,
                     instructions=instructions,
                     labels=labels,
                     thresholds=thresholds,
@@ -192,6 +213,7 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
             )
 
     if settings.MODEL_RUNTIME_MODE == "integration_test":
+        device = resolve_torch_device(settings.MODEL_DEVICE)
         gen = torch.Generator(device="cpu").manual_seed(42)
         model = DenseNet121CXR(num_classes=len(CXR_LABELS), use_imagenet_init=False)
         with torch.no_grad():
@@ -284,10 +306,11 @@ def inspect_comparison_swin_status(settings: Settings) -> ModelRuntimeStatus:
         )
 
     try:
+        device = resolve_torch_device(settings.MODEL_DEVICE)
         payload, thresholds = _load_verified_checkpoint(
             ckpt_path,
             expected_arch="swin_t",
-            device=torch.device(settings.MODEL_DEVICE),
+            device=device,
             default_threshold=settings.DEFAULT_CLASSIFICATION_THRESHOLD,
         )
         # Validate architecture loads cleanly

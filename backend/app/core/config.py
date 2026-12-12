@@ -48,9 +48,9 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 20 * 1024 * 1024  # 20 MB
 
     MODEL_RUNTIME_MODE: Literal["strict", "integration_test"] = "strict"
-    MODEL_CHECKPOINT_PATH: str = "./checkpoints/densenet121_cxr.pt"
+    MODEL_CHECKPOINT_PATH: str = "./backend/ml/checkpoints/densenet121_full_unweighted.pt"
     SWIN_CHECKPOINT_PATH: str = "./checkpoints/swin_t_cxr.pt"
-    MODEL_DEVICE: str = "cpu"
+    MODEL_DEVICE: str = "auto"
     DEFAULT_CLASSIFICATION_THRESHOLD: float = 0.5
 
     @field_validator("JWT_SECRET_KEY")

@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from io import BytesIO
 
+import pytest
+from app.api.deps import get_inference_engine, get_settings, get_storage_service
+from app.core.config import PROJECT_ROOT, Settings
 from app.db.models import User
+from app.db.session import get_db
+from app.main import create_app
+from app.ml.constants import CHEXPERT_LABELS
+from app.ml.inference_service import InferenceEngine
+from app.services.storage_service import PrivateStorageService
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy.orm import Session
 from tests.fixtures.synthetic_images import (
     make_synthetic_dicom_bytes,
     make_synthetic_png_bytes,
@@ -282,3 +292,98 @@ def test_full_clinical_api_workflow_and_rejection_flow(
     assert d_data["approved_reports"] == 1
     assert d_data["rejected_reports"] == 1
     assert d_data["pending_reports"] == 0
+
+
+def test_strict_mode_api_prediction_and_gradcam_with_colab_checkpoint(
+    test_settings: Settings,
+    db_session: Session,
+    test_storage: PrivateStorageService,
+    clinician_account: tuple[User, str],
+) -> None:
+    ckpt_path = PROJECT_ROOT / "backend" / "ml" / "checkpoints" / "densenet121_full_unweighted.pt"
+    if not ckpt_path.exists():
+        pytest.skip(f"Integrated checkpoint not present locally: {ckpt_path}")
+
+    strict_settings = test_settings.model_copy(
+        update={
+            "MODEL_RUNTIME_MODE": "strict",
+            "MODEL_CHECKPOINT_PATH": str(ckpt_path),
+            "MODEL_DEVICE": "auto",
+        }
+    )
+    app = create_app(custom_settings=strict_settings)
+    engine = InferenceEngine(strict_settings)
+
+    def _override_db() -> Generator[Session]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: strict_settings
+    app.dependency_overrides[get_storage_service] = lambda: test_storage
+    app.dependency_overrides[get_inference_engine] = lambda: engine
+
+    user, pw = clinician_account
+    with TestClient(app) as client:
+        headers = _auth_headers(client, user.email, pw)
+
+        status_res = client.get("/api/v1/models/status", headers=headers)
+        assert status_res.status_code == 200
+        primary = status_res.json()["primary_model"]
+        assert primary["inference_available"] is True
+        assert primary["is_trained"] is True
+        assert primary["status_code"] == "TRAINED_CHECKPOINT_READY"
+        assert primary["labels"] == CHEXPERT_LABELS
+        assert "intermediate research checkpoint" in primary["message"]
+
+        patient_res = client.post(
+            "/api/v1/patients",
+            headers=headers,
+            json={
+                "mrn": "SYN-COLAB-01",
+                "full_name": "Colab Checkpoint Verify Patient",
+                "date_of_birth": "1980-04-12",
+                "sex": "F",
+            },
+        )
+        assert patient_res.status_code == 201
+        patient_id = patient_res.json()["id"]
+
+        upload_res = client.post(
+            "/api/v1/xrays/upload",
+            headers=headers,
+            data={"patient_id": patient_id, "view_position": "PA"},
+            files={"file": ("colab_check.png", make_synthetic_png_bytes(320, 256), "image/png")},
+        )
+        assert upload_res.status_code == 201
+        xray_id = upload_res.json()["id"]
+
+        pred_res = client.post(
+            "/api/v1/predictions",
+            headers=headers,
+            json={"xray_image_id": xray_id},
+        )
+        assert pred_res.status_code == 201
+        pred = pred_res.json()
+        assert pred["status"] == "COMPLETED"
+        assert pred["is_trained_model"] is True
+        assert pred["is_mock_or_test_mode"] is False
+        assert len(pred["results"]) == 14
+        assert {item["disease_label"] for item in pred["results"]} == set(CHEXPERT_LABELS)
+
+        cam_res = client.post(
+            f"/api/v1/predictions/{pred['id']}/explanations",
+            headers=headers,
+            json={"disease_label": "Cardiomegaly"},
+        )
+        assert cam_res.status_code == 201
+        cam = cam_res.json()
+        assert cam["disease_label"] == "Cardiomegaly"
+        assert cam["target_layer"] == "features.norm5_post_relu"
+        assert (cam["heatmap_width"], cam["heatmap_height"]) == (320, 256)
+
+        hm_res = client.get(cam["heatmap_image_url"], headers=headers)
+        ov_res = client.get(cam["overlay_image_url"], headers=headers)
+        assert hm_res.status_code == 200
+        assert ov_res.status_code == 200
+        assert Image.open(BytesIO(hm_res.content)).size == (320, 256)
+        assert Image.open(BytesIO(ov_res.content)).size == (320, 256)

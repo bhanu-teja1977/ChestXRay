@@ -8,8 +8,12 @@ When no trained Chest X-ray checkpoint exists, the backend defaults to `MODEL_RU
 
 ## 1. Expected Checkpoint Locations
 
-- **Primary Model (DenseNet-121)**: `./checkpoints/densenet121_cxr.pt` (configured via `MODEL_CHECKPOINT_PATH`)
-- **Comparison Model (Swin Transformer)**: `./checkpoints/swin_t_cxr.pt` (configured via `SWIN_CHECKPOINT_PATH`)
+- **Primary Model (DenseNet-121 — Active Integrated Research Checkpoint):** `./backend/ml/checkpoints/densenet121_full_unweighted.pt` (configured via `MODEL_CHECKPOINT_PATH`, with `MODEL_DEVICE=auto` selecting CUDA when available and CPU otherwise)
+- **Resumable Training State (Preserved, Not Loaded at Runtime):** `./backend/ml/checkpoints/densenet121_full_unweighted.resume.pt`
+- **Legacy / Prior Local Checkpoint (Preserved):** `./checkpoints/densenet121_cxr.pt`
+- **Comparison Model (Swin Transformer):** `./checkpoints/swin_t_cxr.pt` (configured via `SWIN_CHECKPOINT_PATH`)
+
+> **Intermediate Research Checkpoint Notice:** `densenet121_full_unweighted.pt` is an **intermediate research checkpoint** (4 of 15 planned epochs saved in the Colab T4 run, `U-Ignore`, unweighted masked BCE) and is **not** a fully trained or clinically validated diagnostic model. Keep `densenet121_full_unweighted.resume.pt` unmodified to resume Colab training through epoch 15 (`train.py --resume`).
 
 ---
 

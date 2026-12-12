@@ -9,9 +9,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from app.core.config import Settings
+from app.core.config import PROJECT_ROOT, Settings
 from app.core.exceptions import ModelUnavailableError, ValidationError
-from app.ml.checkpoint_loader import inspect_comparison_swin_status, load_primary_model
+from app.ml import inference_service
+from app.ml.checkpoint_loader import (
+    inspect_comparison_swin_status,
+    load_primary_model,
+    resolve_torch_device,
+)
 from app.ml.constants import CXR_LABELS
 from app.ml.gradcam import GradCAMGenerator
 from app.ml.inference_service import InferenceEngine
@@ -211,3 +216,112 @@ def test_densenet_target_layer_exists_and_checkpoint_validates_chexpert_labels(t
     )
     assert cam_out.disease_label == "Pleural Effusion"
     assert (cam_out.width, cam_out.height) == (260, 220)
+
+
+def test_resolve_torch_device_and_singleton_caching(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected = "cuda" if torch.cuda.is_available() else "cpu"
+    assert resolve_torch_device("auto").type == expected
+    assert resolve_torch_device("cpu").type == "cpu"
+
+    settings = _base_settings(tmp_path, runtime_mode="strict")
+    model = DenseNet121CXR()
+    torch.save(
+        {
+            "architecture": "densenet121",
+            "model_version": "densenet121-cache-test",
+            "trained_for_cxr": True,
+            "pretrained_imagenet_only": False,
+            "training_dataset": "CheXpert-v1.0-small",
+            "labels": CXR_LABELS,
+            "best_epoch": 2,
+            "state_dict": model.state_dict(),
+        },
+        settings.resolved_densenet_checkpoint,
+    )
+
+    if not torch.cuda.is_available():
+        cuda_settings = Settings(
+            DATABASE_URL=settings.DATABASE_URL,
+            JWT_SECRET_KEY=settings.JWT_SECRET_KEY,
+            STORAGE_ROOT=settings.STORAGE_ROOT,
+            MODEL_RUNTIME_MODE="strict",
+            MODEL_CHECKPOINT_PATH=settings.MODEL_CHECKPOINT_PATH,
+            SWIN_CHECKPOINT_PATH=settings.SWIN_CHECKPOINT_PATH,
+            MODEL_DEVICE="cuda",
+        )
+        cuda_loaded = load_primary_model(cuda_settings)
+        assert cuda_loaded.model is None
+        assert cuda_loaded.status.status_code == "INVALID_OR_UNVERIFIED_CHECKPOINT"
+
+    load_calls = 0
+    real_loader = inference_service.load_primary_model
+
+    def _counting_loader(cfg: Settings):
+        nonlocal load_calls
+        load_calls += 1
+        return real_loader(cfg)
+
+    monkeypatch.setattr(inference_service, "load_primary_model", _counting_loader)
+    engine = InferenceEngine(settings)
+    png_bytes = make_synthetic_png_bytes(256, 256)
+    first = engine.run_prediction(png_bytes, "PNG")
+    second = engine.run_prediction(png_bytes, "PNG")
+    cam_out, status, _ = engine.run_gradcam(
+        raw_bytes=png_bytes,
+        file_format="PNG",
+        disease_label="Cardiomegaly",
+    )
+
+    assert load_calls == 1
+    assert len(first.scores) == 14
+    assert len(second.scores) == 14
+    assert "intermediate research checkpoint" in status.message
+    assert (cam_out.width, cam_out.height) == (256, 256)
+
+
+def test_integrated_colab_checkpoint_inference_and_gradcam() -> None:
+    ckpt_path = PROJECT_ROOT / "backend" / "ml" / "checkpoints" / "densenet121_full_unweighted.pt"
+    resume_path = (
+        PROJECT_ROOT / "backend" / "ml" / "checkpoints" / "densenet121_full_unweighted.resume.pt"
+    )
+    if not ckpt_path.exists():
+        pytest.skip(f"Integrated checkpoint not present locally: {ckpt_path}")
+
+    assert resume_path.is_file()
+    settings = Settings(
+        DATABASE_URL="postgresql+psycopg2://u:p@localhost:5432/cxr_platform_test",
+        JWT_SECRET_KEY=secrets.token_urlsafe(48),
+        MODEL_RUNTIME_MODE="strict",
+        MODEL_CHECKPOINT_PATH=str(ckpt_path),
+        MODEL_DEVICE="auto",
+    )
+    engine = InferenceEngine(settings)
+    status = engine.get_primary_status()
+    assert status.inference_available is True
+    assert status.is_trained is True
+    assert status.status_code == "TRAINED_CHECKPOINT_READY"
+    assert status.labels == CXR_LABELS
+    assert "intermediate research checkpoint" in status.message
+
+    png_bytes = make_synthetic_png_bytes(320, 256)
+    output = engine.run_prediction(png_bytes, "PNG")
+    assert output.is_trained_model is True
+    assert output.is_mock_or_test_mode is False
+    assert len(output.scores) == 14
+    assert {item.disease_label for item in output.scores} == set(CXR_LABELS)
+    for item in output.scores:
+        assert 0.0 <= item.probability <= 1.0
+        assert item.threshold == round(status.thresholds[item.disease_label], 4)
+
+    cam_out, _, disclaimer = engine.run_gradcam(
+        raw_bytes=png_bytes,
+        file_format="PNG",
+        disease_label="Lung Opacity",
+    )
+    assert cam_out.target_layer == "features.norm5_post_relu"
+    assert (cam_out.width, cam_out.height) == (320, 256)
+    assert np.isfinite(cam_out.heatmap_normalized).all()
+    assert "NOT precise anatomical lesion segmentation" in disclaimer

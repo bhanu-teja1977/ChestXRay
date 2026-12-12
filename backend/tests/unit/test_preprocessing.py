@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from io import BytesIO
+
 import numpy as np
 import pytest
 import torch
-from PIL import Image
-from io import BytesIO
 from app.core.exceptions import InvalidImageError
 from app.ml.constants import IMAGENET_MEAN, IMAGENET_STD
 from app.ml.preprocessing import (
@@ -14,6 +14,7 @@ from app.ml.preprocessing import (
     build_training_transform,
     preprocess_image_bytes,
 )
+from PIL import Image
 from tests.fixtures.synthetic_images import (
     make_synthetic_dicom_bytes,
     make_synthetic_jpeg_bytes,
