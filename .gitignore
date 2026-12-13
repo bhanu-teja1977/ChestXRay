@@ -40,7 +40,9 @@ dist/
 build/
 frontend/dist/
 frontend/playwright-report/
+frontend/playwright-report-strict/
 frontend/test-results/
+frontend/test-results-strict/
 playwright/.cache/
 
 # Medical Images, Datasets, Storage & Model Checkpoints (NEVER commit medical data or large weights)
@@ -57,6 +59,8 @@ manifests/
 *.ckpt
 *.safetensors
 *.resume.pt
+*.epoch1_backup
+*.zip
 *.tmp
 *.temp
 *.bak
