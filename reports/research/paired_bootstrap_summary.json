@@ -1,0 +1,45 @@
+{
+  "bootstrap_replicates": 5000,
+  "seed": 42,
+  "resampling_unit": "patient",
+  "unique_patients": 200,
+  "images": 202,
+  "labels": [
+    "No Finding",
+    "Enlarged Cardiomediastinum",
+    "Cardiomegaly",
+    "Lung Opacity",
+    "Lung Lesion",
+    "Edema",
+    "Consolidation",
+    "Pneumonia",
+    "Atelectasis",
+    "Pneumothorax",
+    "Pleural Effusion",
+    "Pleural Other",
+    "Fracture",
+    "Support Devices"
+  ],
+  "aggregate_results": [
+    {
+      "metric": "Macro AUROC",
+      "DenseNet_observed": 0.8515611610436942,
+      "Swin_observed": 0.7189606720691619,
+      "observed_delta_DenseNet_minus_Swin": 0.13260048897453225,
+      "delta_bootstrap_mean": 0.10991238045196815,
+      "delta_CI_95_lower": 0.048763600922066004,
+      "delta_CI_95_upper": 0.15710577744913404,
+      "valid_replicates": 5000
+    },
+    {
+      "metric": "Macro F1",
+      "DenseNet_observed": 0.4294189266882498,
+      "Swin_observed": 0.3589624610711489,
+      "observed_delta_DenseNet_minus_Swin": 0.07045646561710095,
+      "delta_bootstrap_mean": 0.069360168406736,
+      "delta_CI_95_lower": 0.03401905477742107,
+      "delta_CI_95_upper": 0.10866889782056476,
+      "valid_replicates": 5000
+    }
+  ]
+}

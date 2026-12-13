@@ -3,6 +3,8 @@ export type PatientSex = 'M' | 'F' | 'O' | 'U'
 export type PredictionStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'UNAVAILABLE'
 export type ReviewStatus = 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'
 export type ReviewDecision = 'APPROVED' | 'REJECTED'
+export type ModelArchitecture = 'densenet121' | 'swin_t'
+export type AnalysisExecutionMode = ModelArchitecture | 'compare'
 
 export interface User {
   id: string
@@ -208,6 +210,45 @@ export interface ModelStatus {
   instructions: string
   labels: string[]
   thresholds: Record<string, number>
+  parameter_count?: number | null
+  best_epoch?: number | null
+  best_dev_loss?: number | null
+  validation_metrics?: Record<string, number> | null
+}
+
+export interface ModelComparisonEntry {
+  architecture: ModelArchitecture
+  available: boolean
+  status_code: string
+  message: string
+  prediction: Prediction | null
+}
+
+export interface PredictionCompareResponse {
+  xray_image_id: string
+  patient_id: string
+  densenet121: ModelComparisonEntry
+  swin_t: ModelComparisonEntry
+  top_agreement: boolean | null
+  positive_label_overlap: string[]
+  disclaimer: string
+}
+
+export interface DiseaseDistributionItem {
+  disease_label: string
+  total_evaluated: number
+  positive_count: number
+  negative_count: number
+  positive_rate: number
+  mean_confidence: number
+}
+
+export interface ModelUsageItem {
+  architecture: string
+  model_name: string
+  prediction_count: number
+  trained_prediction_count: number
+  mean_inference_time_ms: number | null
 }
 
 export interface RecentPredictionSummary {
@@ -244,6 +285,7 @@ export interface DashboardSummary {
   total_xray_images: number
   total_analyzed_images: number
   total_predictions: number
+  completed_predictions?: number
   pending_reports: number
   approved_reports: number
   rejected_reports: number
@@ -251,6 +293,191 @@ export interface DashboardSummary {
   comparison_model_status: ModelStatus
   recent_predictions: RecentPredictionSummary[]
   recent_activity: ActivityLogItem[]
+  disease_distribution?: DiseaseDistributionItem[]
+  model_usage?: ModelUsageItem[]
+}
+
+export interface DatasetSplitCounts {
+  total_train_csv_records: number
+  total_valid_csv_records: number
+  total_records: number
+  frontal_records: number
+  lateral_records: number
+  train_frontal_records: number
+  train_lateral_records: number
+  valid_frontal_records: number
+  valid_lateral_records: number
+  training_records: number
+  development_records: number
+  official_validation_records: number
+  unique_patients_train_split: number
+  unique_patients_dev_split: number
+  unique_patients_official_valid: number
+  unique_patients_total: number
+  patient_overlap_train_dev: number
+}
+
+export interface ClassImbalanceRow {
+  split: string
+  disease_label: string
+  positive: number
+  negative: number
+  uncertain: number
+  known_total: number
+  total: number
+  positive_prevalence_over_known: number
+  neg_to_pos_ratio: number | null
+}
+
+export interface TrainingEpochMetric {
+  epoch: number
+  train_loss: number
+  dev_loss: number
+  dev_macro_auroc: number | null
+  dev_macro_f1: number | null
+  lr: number
+  train_known_labels: number
+  dev_known_labels: number
+  epoch_duration_s: number
+  peak_cuda_memory_mb: number | null
+}
+
+export interface OverallEvalMetrics {
+  macro_roc_auc: number | null
+  micro_roc_auc: number | null
+  weighted_roc_auc: number | null
+  macro_average_precision: number | null
+  macro_f1: number
+  micro_f1: number
+  weighted_f1: number
+  macro_precision: number
+  micro_precision: number
+  macro_sensitivity: number
+  micro_sensitivity: number
+  macro_specificity: number
+  label_wise_binary_accuracy: number
+  hamming_loss_known: number
+  exact_match_ratio_known_labels: number
+}
+
+export interface PerClassEvalMetric {
+  disease_label: string
+  threshold: number
+  auroc: number | null
+  average_precision: number | null
+  precision: number
+  recall_sensitivity: number
+  specificity: number
+  f1_score: number
+  accuracy: number
+  support_positive: number
+  support_negative: number
+  support_uncertain: number
+  prevalence_known: number
+  tp: number
+  fp: number
+  tn: number
+  fn: number
+}
+
+export interface SplitEvaluationSummary {
+  split_name: string
+  num_samples: number
+  total_known_labels: number
+  total_uncertain_labels: number
+  unavailable_roc_classes: string[]
+  mean_latency_ms: number | null
+  median_latency_ms: number | null
+  p95_latency_ms: number | null
+  single_sample_latency_ms: number | null
+  overall: OverallEvalMetrics
+  per_class: PerClassEvalMetric[]
+}
+
+export interface EvaluatedModelSummary {
+  architecture: string
+  display_name: string
+  model_version: string
+  checkpoint_relative_path: string
+  checkpoint_sha256: string
+  provenance_verified: boolean
+  training_dataset: string
+  uncertainty_policy: string
+  pos_weight_mode: string
+  best_epoch: number
+  best_dev_loss: number
+  training_duration_s: number
+  total_parameters: number
+  trainable_parameters: number
+  precision: string
+  device: string
+  training_config_summary: string
+  training_history: TrainingEpochMetric[]
+  dev_evaluation: SplitEvaluationSummary
+  official_valid_evaluation: SplitEvaluationSummary
+}
+
+export interface BootstrapAggregateRow {
+  metric: string
+  densenet_observed: number
+  swin_observed: number
+  observed_delta: number
+  delta_bootstrap_mean: number
+  delta_ci_95_lower: number
+  delta_ci_95_upper: number
+  valid_replicates: number
+}
+
+export interface BootstrapPerDiseaseRow {
+  disease_label: string
+  metric: string
+  densenet_observed: number | null
+  swin_observed: number | null
+  observed_delta: number | null
+  delta_ci_95_lower: number | null
+  delta_ci_95_upper: number | null
+  valid_replicates: number
+}
+
+export interface PairedBootstrapSummary {
+  bootstrap_replicates: number
+  seed: number
+  resampling_unit: string
+  unique_patients: number
+  images: number
+  aggregate_results: BootstrapAggregateRow[]
+  per_disease_results: BootstrapPerDiseaseRow[]
+}
+
+export interface ResearchPlotItem {
+  key: string
+  title: string
+  description: string
+  model_scope: string
+  available: boolean
+  image_url: string
+}
+
+export interface ManuscriptInfo {
+  title: string
+  status: string
+  available: boolean
+  url: string | null
+  notes: string
+}
+
+export interface ResearchSummary {
+  dataset_name: string
+  labels: string[]
+  dataset_counts: DatasetSplitCounts
+  class_imbalance: ClassImbalanceRow[]
+  models: EvaluatedModelSummary[]
+  bootstrap: PairedBootstrapSummary
+  plots: ResearchPlotItem[]
+  comparison_disclosures: string[]
+  limitations: string[]
+  manuscript: ManuscriptInfo
+  clinical_disclaimer: string
 }
 
 export interface PatientHistoryEntry {

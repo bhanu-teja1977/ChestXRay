@@ -2,23 +2,27 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import (
     AuditLog,
     Patient,
     Prediction,
+    PredictionResult,
     PredictionStatus,
     Report,
     ReviewStatus,
     XrayImage,
 )
-from app.ml.checkpoint_loader import ModelRuntimeStatus
+from app.ml.checkpoint_loader import ModelRuntimeStatus, infer_architecture_from_metadata
+from app.ml.constants import CHEXPERT_LABELS
 from app.ml.inference_service import InferenceEngine
 from app.schemas.dashboard import (
     ActivityLogItem,
     DashboardSummaryResponse,
+    DiseaseDistributionItem,
+    ModelUsageItem,
     RecentPredictionSummary,
 )
 from app.schemas.prediction import ModelStatusResponse
@@ -41,6 +45,10 @@ def _to_model_status_schema(status: ModelRuntimeStatus) -> ModelStatusResponse:
         instructions=status.instructions,
         labels=status.labels,
         thresholds=status.thresholds,
+        parameter_count=status.parameter_count,
+        best_epoch=status.best_epoch,
+        best_dev_loss=status.best_dev_loss,
+        validation_metrics=status.validation_metrics,
     )
 
 
@@ -97,6 +105,13 @@ def get_dashboard_summary(
         ).scalar_one()
     )
     total_predictions = int(db.execute(select(func.count(Prediction.id))).scalar_one())
+    completed_predictions = int(
+        db.execute(
+            select(func.count(Prediction.id)).where(
+                Prediction.status == PredictionStatus.COMPLETED
+            )
+        ).scalar_one()
+    )
     pending_reports = int(
         db.execute(
             select(func.count(Report.id)).where(
@@ -137,11 +152,107 @@ def get_dashboard_summary(
         for log in logs
     ]
 
+    # Live database-backed disease prediction distribution (strictly separated from research benchmarks)
+    dist_rows = db.execute(
+        select(
+            PredictionResult.disease_label,
+            func.count(PredictionResult.id).label("total_cnt"),
+            func.coalesce(
+                func.sum(case((PredictionResult.is_positive.is_(True), 1), else_=0)),
+                0,
+            ).label("pos_cnt"),
+            func.coalesce(func.avg(PredictionResult.probability), 0.0).label("avg_prob"),
+        )
+        .join(Prediction, PredictionResult.prediction_id == Prediction.id)
+        .where(Prediction.status == PredictionStatus.COMPLETED)
+        .group_by(PredictionResult.disease_label)
+    ).all()
+
+    dist_by_label = {
+        str(row.disease_label): (
+            int(row.total_cnt),
+            int(row.pos_cnt),
+            float(row.avg_prob),
+        )
+        for row in dist_rows
+    }
+    disease_distribution: list[DiseaseDistributionItem] = []
+    ordered_labels = list(CHEXPERT_LABELS) + [
+        lbl for lbl in dist_by_label if lbl not in CHEXPERT_LABELS
+    ]
+    for label in ordered_labels:
+        total_cnt, pos_cnt, avg_prob = dist_by_label.get(label, (0, 0, 0.0))
+        neg_cnt = max(0, total_cnt - pos_cnt)
+        pos_rate = round(pos_cnt / total_cnt, 4) if total_cnt > 0 else 0.0
+        disease_distribution.append(
+            DiseaseDistributionItem(
+                disease_label=label,
+                total_evaluated=total_cnt,
+                positive_count=pos_cnt,
+                negative_count=neg_cnt,
+                positive_rate=pos_rate,
+                mean_confidence=round(avg_prob, 4) if total_cnt > 0 else 0.0,
+            )
+        )
+
+    usage_rows = db.execute(
+        select(
+            Prediction.model_name,
+            Prediction.model_version,
+            func.count(Prediction.id).label("pred_cnt"),
+            func.coalesce(
+                func.sum(case((Prediction.is_trained_model.is_(True), 1), else_=0)),
+                0,
+            ).label("trained_cnt"),
+            func.avg(Prediction.inference_time_ms).label("avg_ms"),
+        )
+        .where(Prediction.status == PredictionStatus.COMPLETED)
+        .group_by(Prediction.model_name, Prediction.model_version)
+    ).all()
+
+    usage_by_arch: dict[str, dict[str, float | int | str]] = {}
+    for row in usage_rows:
+        arch = infer_architecture_from_metadata(str(row.model_name), str(row.model_version))
+        bucket = usage_by_arch.setdefault(
+            arch,
+            {
+                "model_name": str(row.model_name),
+                "prediction_count": 0,
+                "trained_prediction_count": 0,
+                "weighted_ms_sum": 0.0,
+                "ms_count": 0,
+            },
+        )
+        cnt = int(row.pred_cnt)
+        bucket["prediction_count"] = int(bucket["prediction_count"]) + cnt
+        bucket["trained_prediction_count"] = int(bucket["trained_prediction_count"]) + int(
+            row.trained_cnt
+        )
+        if row.avg_ms is not None:
+            bucket["weighted_ms_sum"] = float(bucket["weighted_ms_sum"]) + float(row.avg_ms) * cnt
+            bucket["ms_count"] = int(bucket["ms_count"]) + cnt
+
+    model_usage = [
+        ModelUsageItem(
+            architecture=arch,
+            model_name=str(vals["model_name"]),
+            prediction_count=int(vals["prediction_count"]),
+            trained_prediction_count=int(vals["trained_prediction_count"]),
+            mean_inference_time_ms=(
+                round(float(vals["weighted_ms_sum"]) / int(vals["ms_count"]), 2)
+                if int(vals["ms_count"]) > 0
+                else None
+            ),
+        )
+        for arch, vals in usage_by_arch.items()
+    ]
+
     return DashboardSummaryResponse(
         total_patients=total_patients,
         total_xray_images=total_xray_images,
         total_analyzed_images=total_analyzed_images,
         total_predictions=total_predictions,
+        completed_predictions=completed_predictions,
         pending_reports=pending_reports,
         approved_reports=approved_reports,
         rejected_reports=rejected_reports,
@@ -151,4 +262,6 @@ def get_dashboard_summary(
         ),
         recent_predictions=recent_preds,
         recent_activity=recent_activity,
+        disease_distribution=disease_distribution,
+        model_usage=model_usage,
     )

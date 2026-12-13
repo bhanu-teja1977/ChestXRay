@@ -192,37 +192,64 @@ export function ReportReviewPage() {
             </div>
           </div>
 
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">AI-Assisted Draft Impression</h2>
+          <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                Section A — AI-Assisted Decision-Support Draft (Non-Diagnostic)
+              </h2>
+              <span className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 shadow-xs">
+                Requires clinician verification
+              </span>
+            </div>
+
             <pre
               data-testid="ai-draft-impression"
-              className="mt-2 whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-4 font-sans text-sm text-slate-800"
+              className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-4 font-sans text-sm text-slate-800"
             >
               {report.ai_draft_impression}
             </pre>
-          </div>
 
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Disease-wise Model Probabilities
-            </h2>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {report.predicted_findings.slice(0, 8).map((f) => (
-                <div
-                  key={f.disease_label}
-                  className="flex items-center justify-between rounded border border-slate-200 px-3 py-1.5 text-xs"
-                >
-                  <span className="font-medium text-slate-800">{f.disease_label}</span>
-                  <span className="font-mono font-semibold text-slate-700">
-                    {(f.probability * 100).toFixed(1)}%
-                  </span>
-                </div>
-              ))}
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                All Model Output Probabilities ({report.predicted_findings.length} Labels)
+              </h3>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {report.predicted_findings.map((f) => (
+                  <div
+                    key={f.disease_label}
+                    className={`flex items-center justify-between rounded border px-3 py-1.5 text-xs ${
+                      f.is_positive
+                        ? 'border-rose-200 bg-rose-50/70'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <span className="font-medium text-slate-800">{f.disease_label}</span>
+                    <span className="font-mono font-semibold text-slate-700">
+                      {(f.probability * 100).toFixed(1)}%{' '}
+                      <span className="text-[10px] font-normal text-slate-500">
+                        (thr {(f.threshold * 100).toFixed(0)}%)
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Editable Professional Observations */}
-          <form onSubmit={handleSaveObservations} className="space-y-4 border-t border-slate-100 pt-4">
+          {/* Editable Healthcare Professional Observations & Final Clinical Sign-Off */}
+          <form
+            onSubmit={handleSaveObservations}
+            className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-4"
+          >
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Section B — Healthcare Professional Review & Clinical Documentation
+              </h2>
+              <p className="text-xs text-slate-600">
+                Final diagnostic interpretation belongs strictly to the reviewing clinician, separate
+                from automated model outputs.
+              </p>
+            </div>
             <div>
               <label htmlFor="report-title" className="mb-1 block text-xs font-medium text-slate-700">
                 Report Title

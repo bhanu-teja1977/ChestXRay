@@ -1,10 +1,30 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertCircle, CheckCircle2, FileImage, Loader2, Play, Upload } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Cpu,
+  FileImage,
+  GitCompare,
+  Loader2,
+  Play,
+  Upload,
+} from 'lucide-react'
 import { apiClient, ApiError } from '../api/client'
-import type { ModelStatus, Patient, XrayImage } from '../types/api'
+import type {
+  AnalysisExecutionMode,
+  ModelStatus,
+  Patient,
+  PredictionCompareResponse,
+  XrayImage,
+} from '../types/api'
 
 const ALLOWED_EXT_REGEX = /\.(png|jpe?g|dcm|dicom)$/i
+
+function formatParams(count?: number | null): string {
+  if (!count) return '—'
+  return `${(count / 1_000_000).toFixed(2)}M params`
+}
 
 export function XrayUploadPage() {
   const [searchParams] = useSearchParams()
@@ -21,8 +41,11 @@ export function XrayUploadPage() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploading, setUploading] = useState(false)
   const [uploadedXray, setUploadedXray] = useState<XrayImage | null>(null)
+  const [selectedMode, setSelectedMode] = useState<AnalysisExecutionMode>('densenet121')
   const [analyzing, setAnalyzing] = useState(false)
-  const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null)
+  const [comparisonOutput, setComparisonOutput] = useState<PredictionCompareResponse | null>(null)
+  const [primaryStatus, setPrimaryStatus] = useState<ModelStatus | null>(null)
+  const [comparisonStatus, setComparisonStatus] = useState<ModelStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -38,7 +61,10 @@ export function XrayUploadPage() {
 
     apiClient
       .getModelsStatus()
-      .then((res) => setModelStatus(res.primary_model))
+      .then((res) => {
+        setPrimaryStatus(res.primary_model)
+        setComparisonStatus(res.comparison_model)
+      })
       .catch(() => {})
   }, [preselectedPatientId])
 
@@ -48,9 +74,13 @@ export function XrayUploadPage() {
     }
   }, [previewUrl])
 
+  const activeSingleStatus =
+    selectedMode === 'swin_t' ? comparisonStatus : primaryStatus
+
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     setError(null)
     setUploadedXray(null)
+    setComparisonOutput(null)
     setUploadProgress(0)
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl)
@@ -68,7 +98,7 @@ export function XrayUploadPage() {
       return
     }
     setFile(picked)
-    if (/\.(png|jpe?g)$/i.test(picked.name)) {
+    if (/\.(png|jpe?g)$/i.test(picked.name) && typeof URL.createObjectURL === 'function') {
       setPreviewUrl(URL.createObjectURL(picked))
     }
   }
@@ -76,6 +106,7 @@ export function XrayUploadPage() {
   const handleUpload = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+    setComparisonOutput(null)
     if (!selectedPatientId) {
       setError('Please select a patient record before uploading.')
       return
@@ -115,8 +146,15 @@ export function XrayUploadPage() {
     if (!uploadedXray) return
     setAnalyzing(true)
     setError(null)
+    setComparisonOutput(null)
     try {
-      let pred = await apiClient.createPrediction(uploadedXray.id)
+      if (selectedMode === 'compare') {
+        const cmp = await apiClient.comparePredictions(uploadedXray.id)
+        setComparisonOutput(cmp)
+        return
+      }
+
+      let pred = await apiClient.createPrediction(uploadedXray.id, selectedMode)
       let attempts = 0
       while (
         (pred.status === 'PENDING' || pred.status === 'PROCESSING') &&
@@ -142,35 +180,149 @@ export function XrayUploadPage() {
     }
   }
 
+  const denseScoresByLabel = Object.fromEntries(
+    (comparisonOutput?.densenet121.prediction?.results || []).map((r) => [r.disease_label, r]),
+  )
+  const swinScoresByLabel = Object.fromEntries(
+    (comparisonOutput?.swin_t.prediction?.results || []).map((r) => [r.disease_label, r]),
+  )
+  const compareLabels =
+    comparisonOutput?.densenet121.prediction?.results.map((r) => r.disease_label) ||
+    comparisonOutput?.swin_t.prediction?.results.map((r) => r.disease_label) ||
+    []
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Upload Chest X-ray Examination</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Files are verified by binary header and pixel decoding, stored privately, and never
-          exposed publicly.
-        </p>
+    <div className="mx-auto max-w-5xl space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Upload & Analyze Chest X-ray
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Files are verified by binary header and pixel decoding, preprocessed to 224×224 RGB,
+            stored privately, and scored using DenseNet-121 or Swin-Tiny.
+          </p>
+        </div>
+        <Link
+          to="/models/comparison"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <GitCompare className="h-3.5 w-3.5 text-sky-700" />
+          Compare Benchmarks
+        </Link>
       </div>
 
-      {modelStatus && !modelStatus.inference_available && (
+      {activeSingleStatus && !activeSingleStatus.inference_available && selectedMode !== 'compare' && (
         <div
           role="alert"
           className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900"
         >
-          <p className="font-semibold">AI Inference Currently Unavailable ({modelStatus.status_code})</p>
-          <p className="mt-1 text-xs">{modelStatus.message}</p>
+          <p className="font-semibold">
+            AI Inference Currently Unavailable ({activeSingleStatus.status_code})
+          </p>
+          <p className="mt-1 text-xs">{activeSingleStatus.message}</p>
         </div>
       )}
 
-      {modelStatus && modelStatus.is_mock_or_test_mode && (
+      {activeSingleStatus && activeSingleStatus.is_mock_or_test_mode && (
         <div
           role="alert"
           className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
         >
           <p className="font-semibold">Integration Test Mode Active</p>
-          <p className="mt-1 text-xs">{modelStatus.message}</p>
+          <p className="mt-1 text-xs">{activeSingleStatus.message}</p>
         </div>
       )}
+
+      {/* AI Model Selector */}
+      <section
+        data-testid="analysis-model-selector"
+        className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Cpu className="h-4 w-4 text-sky-700" />
+            Select AI Inference Architecture
+          </h2>
+          <span className="text-[11px] text-slate-500">
+            DenseNet-121 is the default primary model.
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <button
+            type="button"
+            data-testid="select-model-densenet121"
+            onClick={() => setSelectedMode('densenet121')}
+            className={`rounded-xl border p-3.5 text-left transition ${
+              selectedMode === 'densenet121'
+                ? 'border-sky-700 bg-sky-50/70 ring-1 ring-sky-700'
+                : 'border-slate-200 bg-white hover:bg-slate-50'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-slate-900">DenseNet-121</span>
+              <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                Primary
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-600">
+              {primaryStatus?.model_version || 'densenet121'} ·{' '}
+              {formatParams(primaryStatus?.parameter_count)}
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-slate-700">
+              Official AUROC: 0.8516 · Epoch 4
+            </p>
+          </button>
+
+          <button
+            type="button"
+            data-testid="select-model-swin_t"
+            onClick={() => setSelectedMode('swin_t')}
+            className={`rounded-xl border p-3.5 text-left transition ${
+              selectedMode === 'swin_t'
+                ? 'border-indigo-700 bg-indigo-50/70 ring-1 ring-indigo-700'
+                : 'border-slate-200 bg-white hover:bg-slate-50'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-slate-900">Swin-Tiny</span>
+              <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800">
+                Comparison
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-600">
+              {comparisonStatus?.model_version || 'swin_t'} ·{' '}
+              {formatParams(comparisonStatus?.parameter_count)}
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-slate-700">
+              Official AUROC: 0.7190 · Epoch 8
+            </p>
+          </button>
+
+          <button
+            type="button"
+            data-testid="select-model-compare"
+            onClick={() => setSelectedMode('compare')}
+            className={`rounded-xl border p-3.5 text-left transition ${
+              selectedMode === 'compare'
+                ? 'border-slate-900 bg-slate-100 ring-1 ring-slate-900'
+                : 'border-slate-200 bg-white hover:bg-slate-50'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-slate-900">Compare Both Models</span>
+              <GitCompare className="h-4 w-4 text-slate-700" />
+            </div>
+            <p className="mt-1 text-[11px] text-slate-600">
+              Runs DenseNet-121 and Swin-Tiny side-by-side on the uploaded radiograph.
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-slate-700">
+              Shows prediction overlap & per-model Grad-CAM links
+            </p>
+          </button>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <form
@@ -381,7 +533,11 @@ export function XrayUploadPage() {
                 ) : (
                   <>
                     <Play className="h-4 w-4" />
-                    Start AI Analysis
+                    {selectedMode === 'compare'
+                      ? 'Run Side-by-Side Comparison'
+                      : selectedMode === 'swin_t'
+                        ? 'Run Swin-Tiny Analysis'
+                        : 'Start AI Analysis'}
                   </>
                 )}
               </button>
@@ -389,6 +545,127 @@ export function XrayUploadPage() {
           )}
         </div>
       </div>
+
+      {comparisonOutput && (
+        <section
+          data-testid="dual-comparison-results"
+          className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Side-by-Side AI Model Comparison
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">{comparisonOutput.disclaimer}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-800">
+                Top Agreement:{' '}
+                {comparisonOutput.top_agreement === null
+                  ? 'N/A'
+                  : comparisonOutput.top_agreement
+                    ? 'Aligned'
+                    : 'Divergent'}
+              </span>
+              {comparisonOutput.positive_label_overlap.length > 0 && (
+                <span className="rounded-full bg-sky-100 px-3 py-1 font-semibold text-sky-900">
+                  Shared Positive: {comparisonOutput.positive_label_overlap.join(', ')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {[comparisonOutput.densenet121, comparisonOutput.swin_t].map((entry) => (
+              <div
+                key={entry.architecture}
+                className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900">
+                    {entry.architecture === 'densenet121'
+                      ? 'DenseNet-121 (Primary)'
+                      : 'Swin-Tiny (Comparison)'}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      entry.available
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-rose-100 text-rose-800'
+                    }`}
+                  >
+                    {entry.available ? 'Completed' : entry.status_code}
+                  </span>
+                </div>
+                <p className="mt-1 text-slate-600">{entry.message}</p>
+                {entry.prediction && (
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    <Link
+                      to={`/predictions/${entry.prediction.id}`}
+                      className="font-semibold text-sky-700 hover:underline"
+                    >
+                      Open Results & Report →
+                    </Link>
+                    <Link
+                      to={`/predictions/${entry.prediction.id}/explainability`}
+                      className="font-semibold text-indigo-700 hover:underline"
+                    >
+                      Grad-CAM ({entry.architecture}) →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {compareLabels.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 uppercase text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-3">Pathology Label</th>
+                    <th className="py-2 pr-3">DenseNet-121 Score</th>
+                    <th className="py-2 pr-3">Swin-Tiny Score</th>
+                    <th className="py-2">Absolute Δ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {compareLabels.map((label) => {
+                    const d = denseScoresByLabel[label]
+                    const s = swinScoresByLabel[label]
+                    const diff =
+                      d && s ? `${(Math.abs(d.probability - s.probability) * 100).toFixed(1)}%` : '—'
+                    return (
+                      <tr key={label}>
+                        <td className="py-2 pr-3 font-medium text-slate-900">{label}</td>
+                        <td className="py-2 pr-3 font-mono">
+                          {d ? (
+                            <span className={d.is_positive ? 'font-bold text-rose-700' : 'text-slate-700'}>
+                              {(d.probability * 100).toFixed(1)}% (thr {(d.threshold * 100).toFixed(0)}%)
+                            </span>
+                          ) : (
+                            'Unavailable'
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 font-mono">
+                          {s ? (
+                            <span className={s.is_positive ? 'font-bold text-rose-700' : 'text-slate-700'}>
+                              {(s.probability * 100).toFixed(1)}% (thr {(s.threshold * 100).toFixed(0)}%)
+                            </span>
+                          ) : (
+                            'Unavailable'
+                          )}
+                        </td>
+                        <td className="py-2 font-mono text-slate-600">{diff}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }

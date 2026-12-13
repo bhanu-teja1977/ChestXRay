@@ -119,16 +119,32 @@ export function PatientHistoryPage() {
                 ) : (
                   entry.predictions.map((pred) => {
                     const rep = entry.reports.find((r) => r.prediction_id === pred.id)
+                    const predExpls = entry.explanations.filter((e) => e.prediction_id === pred.id)
                     const topResult = pred.results[0]
+                    const isSwin = pred.model_name.includes('Swin')
                     return (
                       <div
                         key={pred.id}
                         className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <PredictionStatusBadge status={pred.status} />
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                isSwin
+                                  ? 'bg-indigo-100 text-indigo-800'
+                                  : 'bg-sky-100 text-sky-800'
+                              }`}
+                            >
+                              {isSwin ? 'Swin-Tiny' : 'DenseNet-121'}
+                            </span>
                             <span className="font-mono text-slate-700">{pred.model_version}</span>
+                            {pred.inference_time_ms !== null && (
+                              <span className="text-slate-500">
+                                ({pred.inference_time_ms} ms)
+                              </span>
+                            )}
                             {pred.is_mock_or_test_mode && (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
                                 TEST DOUBLE
@@ -141,7 +157,8 @@ export function PatientHistoryPage() {
                         {topResult && (
                           <p className="mt-2 text-slate-700">
                             Top Score: <strong>{topResult.disease_label}</strong> (
-                            {(topResult.probability * 100).toFixed(1)}%)
+                            {(topResult.probability * 100).toFixed(1)}%) · Grad-CAM artifacts:{' '}
+                            <strong>{predExpls.length}</strong>
                           </p>
                         )}
 

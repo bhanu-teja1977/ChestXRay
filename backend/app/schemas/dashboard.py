@@ -45,11 +45,29 @@ class ActivityLogItem(BaseModel):
     created_at: datetime
 
 
+class DiseaseDistributionItem(BaseModel):
+    disease_label: str
+    total_evaluated: int
+    positive_count: int
+    negative_count: int
+    positive_rate: float
+    mean_confidence: float
+
+
+class ModelUsageItem(BaseModel):
+    architecture: str
+    model_name: str
+    prediction_count: int
+    trained_prediction_count: int
+    mean_inference_time_ms: float | None = None
+
+
 class DashboardSummaryResponse(BaseModel):
     total_patients: int
     total_xray_images: int
     total_analyzed_images: int
     total_predictions: int
+    completed_predictions: int = 0
     pending_reports: int
     approved_reports: int
     rejected_reports: int
@@ -57,6 +75,8 @@ class DashboardSummaryResponse(BaseModel):
     comparison_model_status: ModelStatusResponse
     recent_predictions: list[RecentPredictionSummary]
     recent_activity: list[ActivityLogItem]
+    disease_distribution: list[DiseaseDistributionItem] = []
+    model_usage: list[ModelUsageItem] = []
 
 
 class PatientHistoryEntry(BaseModel):

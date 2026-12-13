@@ -49,6 +49,7 @@ class SwinTransformerCXR(nn.Module):
     """Comparison Swin-T Transformer architecture for 14-class multi-label CXR classification."""
 
     architecture_name: str = "swin_t"
+    target_layer_name: str = "backbone.features_norm_permuted"
 
     def __init__(self, num_classes: int = len(CXR_LABELS), use_imagenet_init: bool = False) -> None:
         super().__init__()
@@ -56,6 +57,16 @@ class SwinTransformerCXR(nn.Module):
         self.backbone = swin_t(weights=weights)
         in_features = self.backbone.head.in_features
         self.backbone.head = nn.Linear(in_features, num_classes)
+
+    def forward_with_features(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return `(logits, spatial_feature_maps)` `[B, 768, 7, 7]` preserving exact checkpoint keys."""
+        features = self.backbone.features(x)
+        normed = self.backbone.norm(features)
+        spatial = self.backbone.permute(normed)
+        pooled = self.backbone.avgpool(spatial)
+        flattened = self.backbone.flatten(pooled)
+        logits = self.backbone.head(flattened)
+        return cast(torch.Tensor, logits), spatial
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return cast(torch.Tensor, self.backbone(x))

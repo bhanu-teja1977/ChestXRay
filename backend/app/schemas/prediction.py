@@ -4,13 +4,21 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from app.db.models import PredictionStatus
 
+ModelArchitecture = Literal["densenet121", "swin_t"]
+
 
 class PredictionCreateRequest(BaseModel):
+    xray_image_id: uuid.UUID
+    model_architecture: ModelArchitecture = "densenet121"
+
+
+class PredictionCompareRequest(BaseModel):
     xray_image_id: uuid.UUID
 
 
@@ -75,8 +83,30 @@ class ModelStatusResponse(BaseModel):
     instructions: str
     labels: list[str]
     thresholds: dict[str, float]
+    parameter_count: int | None = None
+    best_epoch: int | None = None
+    best_dev_loss: float | None = None
+    validation_metrics: dict[str, float] | None = None
 
 
 class ModelsOverviewResponse(BaseModel):
     primary_model: ModelStatusResponse
     comparison_model: ModelStatusResponse
+
+
+class ModelComparisonEntry(BaseModel):
+    architecture: ModelArchitecture
+    available: bool
+    status_code: str
+    message: str
+    prediction: PredictionResponse | None = None
+
+
+class PredictionCompareResponse(BaseModel):
+    xray_image_id: uuid.UUID
+    patient_id: uuid.UUID
+    densenet121: ModelComparisonEntry
+    swin_t: ModelComparisonEntry
+    top_agreement: bool | None = None
+    positive_label_overlap: list[str] = []
+    disclaimer: str
