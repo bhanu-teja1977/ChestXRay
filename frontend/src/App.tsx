@@ -5,6 +5,8 @@ import { AuthProvider } from './context/AuthContext'
 import { DashboardPage } from './pages/DashboardPage'
 import { ExplainabilityPage } from './pages/ExplainabilityPage'
 import { LoginPage } from './pages/LoginPage'
+import { ModelComparisonPage } from './pages/ModelComparisonPage'
+import { ModelInfoPage } from './pages/ModelInfoPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PatientDetailsPage } from './pages/PatientDetailsPage'
 import { PatientHistoryPage } from './pages/PatientHistoryPage'
@@ -13,6 +15,7 @@ import { PatientsListPage } from './pages/PatientsListPage'
 import { PredictionResultsPage } from './pages/PredictionResultsPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { ReportReviewPage } from './pages/ReportReviewPage'
+import { ResearchStatisticsPage } from './pages/ResearchStatisticsPage'
 import { XrayUploadPage } from './pages/XrayUploadPage'
 
 export function AppRoutes() {
@@ -38,6 +41,9 @@ export function AppRoutes() {
         <Route path="predictions/:id" element={<PredictionResultsPage />} />
         <Route path="predictions/:id/explainability" element={<ExplainabilityPage />} />
         <Route path="reports/:id" element={<ReportReviewPage />} />
+        <Route path="models/comparison" element={<ModelComparisonPage />} />
+        <Route path="models/status" element={<ModelInfoPage />} />
+        <Route path="research" element={<ResearchStatisticsPage />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
 

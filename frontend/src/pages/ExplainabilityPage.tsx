@@ -71,10 +71,21 @@ export function ExplainabilityPage() {
         </Link>
       </div>
 
+      <div className="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+        <h1 className="text-lg font-bold text-slate-900">Spatial Explainability Workspace</h1>
+        <p className="mt-0.5 text-xs text-slate-600">
+          Generating Model: <strong>{prediction.model_name}</strong>{' '}
+          <code>({prediction.model_version})</code> · Grad-CAM target layer automatically matches this
+          architecture.
+        </p>
+      </div>
+
       <GradCAMPanel
         predictionId={prediction.id}
         xrayImageUrl={xray.image_url}
         results={prediction.results}
+        modelName={prediction.model_name}
+        modelVersion={prediction.model_version}
         initialArtifacts={artifacts}
       />
     </div>

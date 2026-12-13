@@ -1,15 +1,18 @@
 import type {
   DashboardSummary,
   ExplanationArtifact,
+  ModelArchitecture,
   ModelStatus,
   PaginatedResponse,
   Patient,
   PatientHistory,
   PatientSex,
   Prediction,
+  PredictionCompareResponse,
   PredictionResultItem,
   PredictionStatusPayload,
   Report,
+  ResearchSummary,
   ReviewDecision,
   TokenResponse,
   User,
@@ -210,6 +213,9 @@ export const apiClient = {
   getModelsStatus: (): Promise<{ primary_model: ModelStatus; comparison_model: ModelStatus }> =>
     request<{ primary_model: ModelStatus; comparison_model: ModelStatus }>('/models/status'),
 
+  getResearchSummary: (): Promise<ResearchSummary> =>
+    request<ResearchSummary>('/models/research-summary'),
+
   // Patients
   listPatients: (query = '', page = 1, pageSize = 20): Promise<PaginatedResponse<Patient>> => {
     const params = new URLSearchParams({
@@ -330,8 +336,20 @@ export const apiClient = {
   getXray: (xrayId: string): Promise<XrayImage> => request<XrayImage>(`/xrays/${xrayId}`),
 
   // Predictions
-  createPrediction: (xrayImageId: string): Promise<Prediction> =>
+  createPrediction: (
+    xrayImageId: string,
+    modelArchitecture: ModelArchitecture = 'densenet121',
+  ): Promise<Prediction> =>
     request<Prediction>('/predictions', {
+      method: 'POST',
+      body: JSON.stringify({
+        xray_image_id: xrayImageId,
+        model_architecture: modelArchitecture,
+      }),
+    }),
+
+  comparePredictions: (xrayImageId: string): Promise<PredictionCompareResponse> =>
+    request<PredictionCompareResponse>('/predictions/compare', {
       method: 'POST',
       body: JSON.stringify({ xray_image_id: xrayImageId }),
     }),
