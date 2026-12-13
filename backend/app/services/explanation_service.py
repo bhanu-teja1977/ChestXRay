@@ -70,11 +70,16 @@ def generate_gradcam_artifact(
 
     xray = get_xray_or_404(db, prediction.xray_image_id)
     raw_bytes = storage.read_bytes(xray.storage_key)
+    model_architecture = inference_engine.resolve_architecture(
+        prediction.model_name,
+        prediction.model_version,
+    )
 
     cam_output, status, disclaimer = inference_engine.run_gradcam(
         raw_bytes=raw_bytes,
         file_format=xray.file_format,
         disease_label=disease_label,
+        model_architecture=model_architecture,
     )
 
     artifact_id = existing.id if existing else uuid.uuid4()
@@ -118,6 +123,7 @@ def generate_gradcam_artifact(
         ip_address=ip_address,
         details={
             "prediction_id": str(prediction.id),
+            "model_architecture": model_architecture,
             "disease_label": disease_label,
             "is_test_artifact": status.is_mock_or_test_mode,
         },

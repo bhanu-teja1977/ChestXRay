@@ -414,3 +414,170 @@ def test_swin_tiny_initialization_forward_shape_and_strict_validation(
     bad_label_status = inspect_comparison_swin_status(settings)
     assert bad_label_status.inference_available is False
     assert bad_label_status.status_code == "INVALID_OR_UNVERIFIED_CHECKPOINT"
+
+
+def test_swin_spatial_feature_extraction_and_gradcam() -> None:
+    model = SwinTransformerCXR(num_classes=len(CXR_LABELS), use_imagenet_init=False)
+    model.eval()
+    assert len(model.state_dict()) == 185
+
+    x = torch.randn(2, 3, 224, 224)
+    with torch.no_grad():
+        logits_ref = model(x)
+        logits_feat, spatial = model.forward_with_features(x)
+    assert logits_feat.shape == (2, 14)
+    assert spatial.shape == (2, 768, 7, 7)
+    assert torch.allclose(logits_ref, logits_feat, atol=1e-6)
+
+    png_bytes = make_synthetic_png_bytes(280, 240)
+    tensor, original_rgb, _ = preprocess_image_bytes(png_bytes, "PNG")
+    generator = GradCAMGenerator(model, torch.device("cpu"))
+    cam_out = generator.generate(
+        input_tensor=tensor,
+        original_rgb=original_rgb,
+        class_idx=0,
+        disease_label=CXR_LABELS[0],
+    )
+    assert cam_out.target_layer == "backbone.features_norm_permuted"
+    assert (cam_out.width, cam_out.height) == (280, 240)
+    assert np.isfinite(cam_out.heatmap_normalized).all()
+    assert float(cam_out.heatmap_normalized.max()) > float(cam_out.heatmap_normalized.min())
+    assert len(cam_out.heatmap_png_bytes) > 0
+    assert len(cam_out.overlay_png_bytes) > 0
+
+
+def test_dual_model_caching_thread_safety_and_strict_failure_isolation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = _base_settings(tmp_path, runtime_mode="strict")
+    dense = DenseNet121CXR()
+    torch.save(
+        {
+            "architecture": "densenet121",
+            "model_version": "densenet121-dual-cache",
+            "trained_for_cxr": True,
+            "pretrained_imagenet_only": False,
+            "training_dataset": "CheXpert-v1.0-small",
+            "labels": CXR_LABELS,
+            "best_epoch": 4,
+            "state_dict": dense.state_dict(),
+        },
+        settings.resolved_densenet_checkpoint,
+    )
+    swin = SwinTransformerCXR()
+    torch.save(
+        {
+            "architecture": "swin_t",
+            "model_version": "swin_t-dual-cache",
+            "trained_for_cxr": True,
+            "pretrained_imagenet_only": False,
+            "training_dataset": "CheXpert-v1.0-small",
+            "labels": CXR_LABELS,
+            "best_epoch": 8,
+            "state_dict": swin.state_dict(),
+        },
+        settings.resolved_swin_checkpoint,
+    )
+
+    dense_calls = 0
+    swin_calls = 0
+    real_dense_loader = inference_service.load_primary_model
+    real_swin_loader = inference_service.load_comparison_swin_model
+
+    def _count_dense(cfg: Settings):
+        nonlocal dense_calls
+        dense_calls += 1
+        return real_dense_loader(cfg)
+
+    def _count_swin(cfg: Settings):
+        nonlocal swin_calls
+        swin_calls += 1
+        return real_swin_loader(cfg)
+
+    monkeypatch.setattr(inference_service, "load_primary_model", _count_dense)
+    monkeypatch.setattr(inference_service, "load_comparison_swin_model", _count_swin)
+
+    engine = InferenceEngine(settings)
+    png_bytes = make_synthetic_png_bytes(256, 256)
+
+    def _worker(arch: str) -> str:
+        out = engine.run_prediction(png_bytes, "PNG", model_architecture=arch)  # type: ignore[arg-type]
+        cam_out, _, _ = engine.run_gradcam(
+            raw_bytes=png_bytes,
+            file_format="PNG",
+            disease_label="Cardiomegaly",
+            model_architecture=arch,  # type: ignore[arg-type]
+        )
+        assert len(out.scores) == 14
+        return f"{out.model_version}:{cam_out.target_layer}"
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(_worker, ["densenet121", "swin_t", "densenet121", "swin_t"]))
+
+    assert dense_calls == 1
+    assert swin_calls == 1
+    assert any(item == "densenet121-dual-cache:features.norm5_post_relu" for item in results)
+    assert any(item == "swin_t-dual-cache:backbone.features_norm_permuted" for item in results)
+
+    # Strict-mode isolation: removing Swin must fail Swin cleanly without substituting DenseNet
+    settings.resolved_swin_checkpoint.unlink()
+    engine.get_loaded_model("swin_t", force_reload=True)
+    dense_ok = engine.run_prediction(png_bytes, "PNG", model_architecture="densenet121")
+    assert dense_ok.model_version == "densenet121-dual-cache"
+    with pytest.raises(ModelUnavailableError):
+        engine.run_prediction(png_bytes, "PNG", model_architecture="swin_t")
+    with pytest.raises(ModelUnavailableError):
+        engine.run_gradcam(
+            raw_bytes=png_bytes,
+            file_format="PNG",
+            disease_label="Cardiomegaly",
+            model_architecture="swin_t",
+        )
+
+
+def test_restored_swin_epoch8_checkpoint_inference_and_gradcam() -> None:
+    ckpt_path = PROJECT_ROOT / "backend" / "ml" / "checkpoints" / "swin_t_full_unweighted.pt"
+    if not ckpt_path.exists():
+        pytest.skip(f"Restored Swin checkpoint not present locally: {ckpt_path}")
+
+    settings = Settings(
+        DATABASE_URL="postgresql+psycopg2://u:p@localhost:5432/cxr_platform_test",
+        JWT_SECRET_KEY=secrets.token_urlsafe(48),
+        MODEL_RUNTIME_MODE="strict",
+        SWIN_CHECKPOINT_PATH=str(ckpt_path),
+        MODEL_DEVICE="auto",
+    )
+    engine = InferenceEngine(settings)
+    status = engine.get_comparison_status()
+    assert status.inference_available is True
+    assert status.is_trained is True
+    assert status.architecture == "swin_t"
+    assert status.best_epoch == 8
+    assert status.parameter_count == 27_530_120
+    assert status.labels == CXR_LABELS
+    assert status.status_code == "TRAINED_CHECKPOINT_READY"
+
+    png_bytes = make_synthetic_png_bytes(320, 256)
+    output = engine.run_prediction(png_bytes, "PNG", model_architecture="swin_t")
+    assert output.is_trained_model is True
+    assert output.is_mock_or_test_mode is False
+    assert output.model_version == "swin_t-cxr-vswin-t-cxr-v1.0"
+    assert len(output.scores) == 14
+    assert {item.disease_label for item in output.scores} == set(CXR_LABELS)
+    for item in output.scores:
+        assert 0.0 <= item.probability <= 1.0
+        assert item.threshold == round(status.thresholds[item.disease_label], 4)
+
+    cam_out, _, disclaimer = engine.run_gradcam(
+        raw_bytes=png_bytes,
+        file_format="PNG",
+        disease_label="Lung Opacity",
+        model_architecture="swin_t",
+    )
+    assert cam_out.target_layer == "backbone.features_norm_permuted"
+    assert (cam_out.width, cam_out.height) == (320, 256)
+    assert np.isfinite(cam_out.heatmap_normalized).all()
+    assert "NOT precise anatomical lesion segmentation" in disclaimer

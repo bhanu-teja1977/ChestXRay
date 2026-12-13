@@ -1,4 +1,4 @@
-"""Class-specific Grad-CAM explainability generator for DenseNet-121."""
+"""Class-specific Grad-CAM explainability generator for DenseNet-121 and Swin-T."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import torch.nn.functional as F
 from PIL import Image
 
 from app.core.exceptions import ValidationError
-from app.ml.models import DenseNet121CXR
+from app.ml.models import DenseNet121CXR, SwinTransformerCXR
 
 
 @dataclass
@@ -29,7 +29,7 @@ class GradCAMOutput:
 class GradCAMGenerator:
     """Generate validated class-specific Grad-CAM heatmaps and overlays."""
 
-    def __init__(self, model: DenseNet121CXR, device: torch.device) -> None:
+    def __init__(self, model: DenseNet121CXR | SwinTransformerCXR, device: torch.device) -> None:
         self.model = model
         self.device = device
 

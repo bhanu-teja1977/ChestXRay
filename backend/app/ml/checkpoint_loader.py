@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import torch
 
@@ -19,6 +19,8 @@ from app.ml.constants import (
     default_thresholds,
 )
 from app.ml.models import DenseNet121CXR, SwinTransformerCXR
+
+ModelArchitecture = Literal["densenet121", "swin_t"]
 
 
 @dataclass
@@ -38,12 +40,27 @@ class ModelRuntimeStatus:
     instructions: str
     labels: list[str] = field(default_factory=lambda: list(CXR_LABELS))
     thresholds: dict[str, float] = field(default_factory=default_thresholds)
+    parameter_count: int | None = None
+    best_epoch: int | None = None
+    best_dev_loss: float | None = None
+    validation_metrics: dict[str, float] | None = None
 
 
 @dataclass
-class LoadedPrimaryModel:
-    model: DenseNet121CXR | None
+class LoadedModel:
+    model: DenseNet121CXR | SwinTransformerCXR | None
     status: ModelRuntimeStatus
+
+
+LoadedPrimaryModel = LoadedModel
+
+
+def infer_architecture_from_metadata(model_name: str, model_version: str) -> ModelArchitecture:
+    """Resolve canonical model architecture key stored in DB/metadata strings."""
+    combined = f"{model_name} {model_version}".lower()
+    if "swin" in combined:
+        return "swin_t"
+    return "densenet121"
 
 
 def _parse_thresholds(
@@ -135,48 +152,125 @@ def _load_verified_checkpoint(
     return payload, thresholds
 
 
-def load_primary_model(settings: Settings) -> LoadedPrimaryModel:
-    """Load the primary DenseNet-121 model respecting strict vs integration_test mode."""
-    with torch.inference_mode(mode=False):
-        return _load_primary_model_impl(settings)
+def _extract_validation_metrics(raw_metrics: Any) -> dict[str, float] | None:
+    if not isinstance(raw_metrics, dict):
+        return None
+    cleaned: dict[str, float] = {}
+    for key, value in raw_metrics.items():
+        if isinstance(value, int | float):
+            cleaned[str(key)] = float(value)
+    return cleaned or None
 
 
-def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
-    ckpt_path = settings.resolved_densenet_checkpoint
-    instructions = (
-        "Provide a fine-tuned DenseNet-121 CXR checkpoint at the configured MODEL_CHECKPOINT_PATH "
-        "with trained_for_cxr=True metadata (see docs/MODEL_WEIGHTS_GUIDE.md). "
-        "For software integration testing only, set MODEL_RUNTIME_MODE=integration_test."
+def _init_deterministic_test_double(
+    architecture: ModelArchitecture,
+    device: torch.device,
+) -> DenseNet121CXR | SwinTransformerCXR:
+    gen = torch.Generator(device="cpu").manual_seed(42)
+    model: DenseNet121CXR | SwinTransformerCXR = (
+        DenseNet121CXR(num_classes=len(CXR_LABELS), use_imagenet_init=False)
+        if architecture == "densenet121"
+        else SwinTransformerCXR(num_classes=len(CXR_LABELS), use_imagenet_init=False)
     )
+    with torch.no_grad():
+        for module in model.modules():
+            if isinstance(module, torch.nn.Conv2d | torch.nn.Linear):
+                torch.nn.init.kaiming_normal_(
+                    module.weight, mode="fan_out", nonlinearity="relu", generator=gen
+                )
+                if module.bias is not None:
+                    module.bias.zero_()
+            elif isinstance(module, torch.nn.BatchNorm2d | torch.nn.LayerNorm):
+                if module.weight is not None:
+                    module.weight.fill_(1.0)
+                if module.bias is not None:
+                    module.bias.zero_()
+                if isinstance(module, torch.nn.BatchNorm2d):
+                    if module.running_mean is not None:
+                        module.running_mean.zero_()
+                    if module.running_var is not None:
+                        module.running_var.fill_(1.0)
+    model.to(device)
+    model.eval()
+    return model
+
+
+def load_model(settings: Settings, architecture: ModelArchitecture) -> LoadedModel:
+    """Load DenseNet-121 or Swin-T respecting strict vs integration_test mode."""
+    with torch.inference_mode(mode=False):
+        return _load_model_impl(settings, architecture)
+
+
+def _load_model_impl(settings: Settings, architecture: ModelArchitecture) -> LoadedModel:
+    if architecture == "densenet121":
+        ckpt_path = settings.resolved_densenet_checkpoint
+        display_name = "DenseNet-121"
+        test_double_name = "DenseNet-121 (Integration Test Double)"
+        test_double_version = "densenet121-test-double-v1"
+        instructions = (
+            "Provide a fine-tuned DenseNet-121 CXR checkpoint at the configured MODEL_CHECKPOINT_PATH "
+            "with trained_for_cxr=True metadata (see docs/MODEL_WEIGHTS_GUIDE.md). "
+            "For software integration testing only, set MODEL_RUNTIME_MODE=integration_test."
+        )
+    elif architecture == "swin_t":
+        ckpt_path = settings.resolved_swin_checkpoint
+        display_name = "Swin Transformer (swin_t)"
+        test_double_name = "Swin Transformer (swin_t Integration Test Double)"
+        test_double_version = "swin_t-test-double-v1"
+        instructions = (
+            "Provide a fine-tuned Swin-T CXR checkpoint at the configured SWIN_CHECKPOINT_PATH "
+            "with trained_for_cxr=True metadata. "
+            "For software integration testing only, set MODEL_RUNTIME_MODE=integration_test."
+        )
+    else:
+        raise ValueError(f"Unsupported model architecture: {architecture!r}")
 
     if ckpt_path.exists():
         try:
             device = resolve_torch_device(settings.MODEL_DEVICE)
             payload, thresholds = _load_verified_checkpoint(
                 ckpt_path,
-                expected_arch="densenet121",
+                expected_arch=architecture,
                 device=device,
                 default_threshold=settings.DEFAULT_CLASSIFICATION_THRESHOLD,
             )
             labels = list(payload.get("labels") or CXR_LABELS)
-            model = DenseNet121CXR(num_classes=len(labels), use_imagenet_init=False)
+            model: DenseNet121CXR | SwinTransformerCXR = (
+                DenseNet121CXR(num_classes=len(labels), use_imagenet_init=False)
+                if architecture == "densenet121"
+                else SwinTransformerCXR(num_classes=len(labels), use_imagenet_init=False)
+            )
             model.load_state_dict(payload["state_dict"], strict=True)
             model.to(device)
             model.eval()
-            best_epoch = payload.get("best_epoch")
-            if isinstance(best_epoch, int) and best_epoch > 0:
+            param_count = int(
+                payload.get("total_parameters") or sum(p.numel() for p in model.parameters())
+            )
+            best_epoch_raw = payload.get("best_epoch")
+            best_epoch = int(best_epoch_raw) if isinstance(best_epoch_raw, int) else None
+            best_dev_loss_raw = payload.get("best_dev_loss")
+            best_dev_loss = (
+                float(best_dev_loss_raw) if isinstance(best_dev_loss_raw, int | float) else None
+            )
+            val_metrics = _extract_validation_metrics(payload.get("validation_metrics"))
+
+            if best_epoch is not None and best_epoch > 0:
                 status_message = (
-                    f"Trained Chest X-ray DenseNet-121 checkpoint loaded (intermediate research "
+                    f"Trained Chest X-ray {display_name} checkpoint loaded (intermediate research "
                     f"checkpoint, best_epoch={best_epoch}; not clinically validated)."
                 )
             else:
-                status_message = "Trained Chest X-ray DenseNet-121 checkpoint loaded and ready."
-            return LoadedPrimaryModel(
+                status_message = (
+                    f"Trained Chest X-ray {display_name} checkpoint loaded and ready "
+                    "(research prototype; not clinically validated)."
+                )
+
+            return LoadedModel(
                 model=model,
                 status=ModelRuntimeStatus(
-                    model_name="DenseNet-121",
-                    architecture="densenet121",
-                    model_version=str(payload.get("model_version", "densenet121-cxr-custom")),
+                    model_name=display_name,
+                    architecture=architecture,
+                    model_version=str(payload.get("model_version", f"{architecture}-cxr-custom")),
                     runtime_mode=settings.MODEL_RUNTIME_MODE,
                     inference_available=True,
                     is_trained=True,
@@ -189,14 +283,18 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
                     instructions=instructions,
                     labels=labels,
                     thresholds=thresholds,
+                    parameter_count=param_count,
+                    best_epoch=best_epoch,
+                    best_dev_loss=best_dev_loss,
+                    validation_metrics=val_metrics,
                 ),
             )
         except Exception as exc:
-            return LoadedPrimaryModel(
+            return LoadedModel(
                 model=None,
                 status=ModelRuntimeStatus(
-                    model_name="DenseNet-121",
-                    architecture="densenet121",
+                    model_name=display_name,
+                    architecture=architecture,
                     model_version="unavailable",
                     runtime_mode=settings.MODEL_RUNTIME_MODE,
                     inference_available=False,
@@ -206,7 +304,7 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
                     checkpoint_exists=True,
                     training_dataset=None,
                     status_code="INVALID_OR_UNVERIFIED_CHECKPOINT",
-                    message=f"Checkpoint verification failed: {exc}",
+                    message=f"{display_name} checkpoint verification failed: {exc}",
                     instructions=instructions,
                     thresholds=default_thresholds(settings.DEFAULT_CLASSIFICATION_THRESHOLD),
                 ),
@@ -214,31 +312,14 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
 
     if settings.MODEL_RUNTIME_MODE == "integration_test":
         device = resolve_torch_device(settings.MODEL_DEVICE)
-        gen = torch.Generator(device="cpu").manual_seed(42)
-        model = DenseNet121CXR(num_classes=len(CXR_LABELS), use_imagenet_init=False)
-        with torch.no_grad():
-            for module in model.modules():
-                if isinstance(module, torch.nn.Conv2d | torch.nn.Linear):
-                    torch.nn.init.kaiming_normal_(
-                        module.weight, mode="fan_out", nonlinearity="relu", generator=gen
-                    )
-                    if module.bias is not None:
-                        module.bias.zero_()
-                elif isinstance(module, torch.nn.BatchNorm2d):
-                    module.weight.fill_(1.0)
-                    module.bias.zero_()
-                    if module.running_mean is not None:
-                        module.running_mean.zero_()
-                    if module.running_var is not None:
-                        module.running_var.fill_(1.0)
-        model.to(device)
-        model.eval()
-        return LoadedPrimaryModel(
+        model = _init_deterministic_test_double(architecture, device)
+        param_count = int(sum(p.numel() for p in model.parameters()))
+        return LoadedModel(
             model=model,
             status=ModelRuntimeStatus(
-                model_name="DenseNet-121 (Integration Test Double)",
-                architecture="densenet121",
-                model_version="densenet121-test-double-v1",
+                model_name=test_double_name,
+                architecture=architecture,
+                model_version=test_double_version,
                 runtime_mode="integration_test",
                 inference_available=True,
                 is_trained=False,
@@ -248,19 +329,20 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
                 training_dataset=None,
                 status_code="INTEGRATION_TEST_DOUBLE_ACTIVE",
                 message=(
-                    "Running in controlled integration_test mode with deterministic un-trained "
-                    "DenseNet-121 weights. Outputs are non-clinical software test artifacts."
+                    f"Running in controlled integration_test mode with deterministic un-trained "
+                    f"{display_name} weights. Outputs are non-clinical software test artifacts."
                 ),
                 instructions=instructions,
                 thresholds=default_thresholds(settings.DEFAULT_CLASSIFICATION_THRESHOLD),
+                parameter_count=param_count,
             ),
         )
 
-    return LoadedPrimaryModel(
+    return LoadedModel(
         model=None,
         status=ModelRuntimeStatus(
-            model_name="DenseNet-121",
-            architecture="densenet121",
+            model_name=display_name,
+            architecture=architecture,
             model_version="unavailable",
             runtime_mode="strict",
             inference_available=False,
@@ -271,7 +353,7 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
             training_dataset=None,
             status_code="UNAVAILABLE_NO_TRAINED_CHECKPOINT",
             message=(
-                "Trained Chest X-ray DenseNet-121 checkpoint is unavailable. "
+                f"Trained Chest X-ray {display_name} checkpoint is unavailable. "
                 "Inference is disabled in strict mode to prevent fabricated predictions."
             ),
             instructions=instructions,
@@ -280,73 +362,16 @@ def _load_primary_model_impl(settings: Settings) -> LoadedPrimaryModel:
     )
 
 
+def load_primary_model(settings: Settings) -> LoadedModel:
+    """Load the primary DenseNet-121 model respecting strict vs integration_test mode."""
+    return load_model(settings, "densenet121")
+
+
+def load_comparison_swin_model(settings: Settings) -> LoadedModel:
+    """Load the Swin-Tiny comparison model respecting strict vs integration_test mode."""
+    return load_model(settings, "swin_t")
+
+
 def inspect_comparison_swin_status(settings: Settings) -> ModelRuntimeStatus:
     """Inspect whether the Swin Transformer comparison checkpoint is available and trained."""
-    ckpt_path = settings.resolved_swin_checkpoint
-    instructions = (
-        "Train the Swin-T comparison model via `ml/train.py --model swin_t` and place the "
-        "verified checkpoint at SWIN_CHECKPOINT_PATH."
-    )
-    if not ckpt_path.exists():
-        return ModelRuntimeStatus(
-            model_name="Swin Transformer (swin_t)",
-            architecture="swin_t",
-            model_version="unavailable",
-            runtime_mode=settings.MODEL_RUNTIME_MODE,
-            inference_available=False,
-            is_trained=False,
-            is_mock_or_test_mode=False,
-            pretrained_backbone_only=False,
-            checkpoint_exists=False,
-            training_dataset=None,
-            status_code="UNAVAILABLE_NO_TRAINED_CHECKPOINT",
-            message="Swin Transformer comparison model has not been trained or checkpoint is absent.",
-            instructions=instructions,
-            thresholds=default_thresholds(settings.DEFAULT_CLASSIFICATION_THRESHOLD),
-        )
-
-    try:
-        device = resolve_torch_device(settings.MODEL_DEVICE)
-        payload, thresholds = _load_verified_checkpoint(
-            ckpt_path,
-            expected_arch="swin_t",
-            device=device,
-            default_threshold=settings.DEFAULT_CLASSIFICATION_THRESHOLD,
-        )
-        # Validate architecture loads cleanly
-        model = SwinTransformerCXR(num_classes=len(payload.get("labels") or CXR_LABELS))
-        model.load_state_dict(payload["state_dict"], strict=True)
-        return ModelRuntimeStatus(
-            model_name="Swin Transformer (swin_t)",
-            architecture="swin_t",
-            model_version=str(payload.get("model_version", "swin-t-cxr-custom")),
-            runtime_mode=settings.MODEL_RUNTIME_MODE,
-            inference_available=True,
-            is_trained=True,
-            is_mock_or_test_mode=False,
-            pretrained_backbone_only=False,
-            checkpoint_exists=True,
-            training_dataset=payload.get("training_dataset"),
-            status_code="TRAINED_CHECKPOINT_READY",
-            message="Trained Swin-T comparison checkpoint verified.",
-            instructions=instructions,
-            labels=list(payload.get("labels") or CXR_LABELS),
-            thresholds=thresholds,
-        )
-    except Exception as exc:
-        return ModelRuntimeStatus(
-            model_name="Swin Transformer (swin_t)",
-            architecture="swin_t",
-            model_version="unavailable",
-            runtime_mode=settings.MODEL_RUNTIME_MODE,
-            inference_available=False,
-            is_trained=False,
-            is_mock_or_test_mode=False,
-            pretrained_backbone_only=False,
-            checkpoint_exists=True,
-            training_dataset=None,
-            status_code="INVALID_OR_UNVERIFIED_CHECKPOINT",
-            message=f"Swin-T checkpoint verification failed: {exc}",
-            instructions=instructions,
-            thresholds=default_thresholds(settings.DEFAULT_CLASSIFICATION_THRESHOLD),
-        )
+    return load_comparison_swin_model(settings).status

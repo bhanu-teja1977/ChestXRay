@@ -49,7 +49,7 @@ class Settings(BaseSettings):
 
     MODEL_RUNTIME_MODE: Literal["strict", "integration_test"] = "strict"
     MODEL_CHECKPOINT_PATH: str = "./backend/ml/checkpoints/densenet121_full_unweighted.pt"
-    SWIN_CHECKPOINT_PATH: str = "./checkpoints/swin_t_cxr.pt"
+    SWIN_CHECKPOINT_PATH: str = "./backend/ml/checkpoints/swin_t_full_unweighted.pt"
     MODEL_DEVICE: str = "auto"
     DEFAULT_CLASSIFICATION_THRESHOLD: float = 0.5
 

@@ -1,4 +1,4 @@
-"""Inference engine coordinating preprocessing, DenseNet-121 scoring, and Grad-CAM."""
+"""Inference engine coordinating preprocessing, DenseNet-121 / Swin-T scoring, and Grad-CAM."""
 
 from __future__ import annotations
 
@@ -11,9 +11,11 @@ import torch
 from app.core.config import Settings
 from app.core.exceptions import ModelUnavailableError, ValidationError
 from app.ml.checkpoint_loader import (
-    LoadedPrimaryModel,
+    LoadedModel,
+    ModelArchitecture,
     ModelRuntimeStatus,
-    inspect_comparison_swin_status,
+    infer_architecture_from_metadata,
+    load_comparison_swin_model,
     load_primary_model,
     resolve_torch_device,
 )
@@ -48,41 +50,77 @@ class InferenceOutput:
 
 
 class InferenceEngine:
-    """Singleton-friendly thread-safe inference coordinator."""
+    """Singleton-friendly thread-safe multi-architecture inference coordinator."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._lock = threading.Lock()
-        self._cached_mode: str | None = None
-        self._cached_ckpt: str | None = None
-        self._cached_device: str | None = None
-        self._loaded: LoadedPrimaryModel | None = None
+        self._inference_locks: dict[ModelArchitecture, threading.Lock] = {
+            "densenet121": threading.Lock(),
+            "swin_t": threading.Lock(),
+        }
+        self._cache: dict[ModelArchitecture, tuple[tuple[str, str, str], LoadedModel]] = {}
 
-    def get_primary_loaded(self, force_reload: bool = False) -> LoadedPrimaryModel:
+    def _cache_key(self, architecture: ModelArchitecture) -> tuple[str, str, str]:
+        ckpt_path = (
+            self.settings.resolved_densenet_checkpoint
+            if architecture == "densenet121"
+            else self.settings.resolved_swin_checkpoint
+        )
+        return (
+            self.settings.MODEL_RUNTIME_MODE,
+            str(ckpt_path),
+            self.settings.MODEL_DEVICE.strip().lower(),
+        )
+
+    def get_loaded_model(
+        self,
+        architecture: ModelArchitecture = "densenet121",
+        *,
+        force_reload: bool = False,
+    ) -> LoadedModel:
+        if architecture not in ("densenet121", "swin_t"):
+            raise ValidationError(
+                f"Unsupported model architecture '{architecture}'. Choose 'densenet121' or 'swin_t'."
+            )
         with self._lock:
-            ckpt_str = str(self.settings.resolved_densenet_checkpoint)
-            device_key = self.settings.MODEL_DEVICE.strip().lower()
-            if (
-                force_reload
-                or self._loaded is None
-                or self._cached_mode != self.settings.MODEL_RUNTIME_MODE
-                or self._cached_ckpt != ckpt_str
-                or self._cached_device != device_key
-            ):
-                self._loaded = load_primary_model(self.settings)
-                self._cached_mode = self.settings.MODEL_RUNTIME_MODE
-                self._cached_ckpt = ckpt_str
-                self._cached_device = device_key
-            return self._loaded
+            cache_key = self._cache_key(architecture)
+            cached = self._cache.get(architecture)
+            if force_reload or cached is None or cached[0] != cache_key:
+                loaded = (
+                    load_primary_model(self.settings)
+                    if architecture == "densenet121"
+                    else load_comparison_swin_model(self.settings)
+                )
+                self._cache[architecture] = (cache_key, loaded)
+            return self._cache[architecture][1]
+
+    def get_primary_loaded(self, force_reload: bool = False) -> LoadedModel:
+        return self.get_loaded_model("densenet121", force_reload=force_reload)
+
+    def get_comparison_loaded(self, force_reload: bool = False) -> LoadedModel:
+        return self.get_loaded_model("swin_t", force_reload=force_reload)
+
+    def get_model_status(self, architecture: ModelArchitecture = "densenet121") -> ModelRuntimeStatus:
+        return self.get_loaded_model(architecture).status
 
     def get_primary_status(self) -> ModelRuntimeStatus:
         return self.get_primary_loaded().status
 
     def get_comparison_status(self) -> ModelRuntimeStatus:
-        return inspect_comparison_swin_status(self.settings)
+        return self.get_comparison_loaded().status
 
-    def run_prediction(self, raw_bytes: bytes, file_format: str) -> InferenceOutput:
-        loaded = self.get_primary_loaded()
+    @staticmethod
+    def resolve_architecture(model_name: str, model_version: str) -> ModelArchitecture:
+        return infer_architecture_from_metadata(model_name, model_version)
+
+    def run_prediction(
+        self,
+        raw_bytes: bytes,
+        file_format: str,
+        model_architecture: ModelArchitecture = "densenet121",
+    ) -> InferenceOutput:
+        loaded = self.get_loaded_model(model_architecture)
         status = loaded.status
         if not status.inference_available or loaded.model is None:
             raise ModelUnavailableError(status.message)
@@ -91,12 +129,13 @@ class InferenceEngine:
         device = resolve_torch_device(self.settings.MODEL_DEVICE)
         tensor = tensor.to(device)
 
-        start = time.perf_counter()
-        loaded.model.eval()
-        with torch.no_grad():
-            logits = loaded.model(tensor)
-            probs = torch.sigmoid(logits).squeeze(0).detach().cpu().tolist()
-        elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
+        with self._inference_locks[model_architecture]:
+            start = time.perf_counter()
+            loaded.model.eval()
+            with torch.no_grad():
+                logits = loaded.model(tensor)
+                probs = torch.sigmoid(logits).squeeze(0).detach().cpu().tolist()
+            elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
 
         raw_scores = []
         for idx, label in enumerate(status.labels):
@@ -149,8 +188,9 @@ class InferenceEngine:
         raw_bytes: bytes,
         file_format: str,
         disease_label: str,
+        model_architecture: ModelArchitecture = "densenet121",
     ) -> tuple[GradCAMOutput, ModelRuntimeStatus, str]:
-        loaded = self.get_primary_loaded()
+        loaded = self.get_loaded_model(model_architecture)
         status = loaded.status
         if not status.inference_available or loaded.model is None:
             raise ModelUnavailableError(status.message)
@@ -162,13 +202,15 @@ class InferenceEngine:
 
         class_idx = status.labels.index(disease_label)
         tensor, original_rgb, _ = preprocess_image_bytes(raw_bytes, file_format)
-        generator = GradCAMGenerator(loaded.model, resolve_torch_device(self.settings.MODEL_DEVICE))
-        output = generator.generate(
-            input_tensor=tensor,
-            original_rgb=original_rgb,
-            class_idx=class_idx,
-            disease_label=disease_label,
-        )
+        device = resolve_torch_device(self.settings.MODEL_DEVICE)
+        with self._inference_locks[model_architecture]:
+            generator = GradCAMGenerator(loaded.model, device)
+            output = generator.generate(
+                input_tensor=tensor,
+                original_rgb=original_rgb,
+                class_idx=class_idx,
+                disease_label=disease_label,
+            )
         disclaimer = (
             f"{INTEGRATION_TEST_WARNING} {GRADCAM_DISCLAIMER}"
             if status.is_mock_or_test_mode

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from app.api.deps import get_inference_engine, get_settings, get_storage_service
@@ -387,3 +388,215 @@ def test_strict_mode_api_prediction_and_gradcam_with_colab_checkpoint(
         assert ov_res.status_code == 200
         assert Image.open(BytesIO(hm_res.content)).size == (320, 256)
         assert Image.open(BytesIO(ov_res.content)).size == (320, 256)
+
+
+def test_model_selection_compare_and_architecture_matched_gradcam(
+    integration_client: TestClient,
+    clinician_account: tuple[User, str],
+) -> None:
+    user, pw = clinician_account
+    headers = _auth_headers(integration_client, user.email, pw)
+
+    patient_res = integration_client.post(
+        "/api/v1/patients",
+        headers=headers,
+        json={
+            "mrn": "SYN-CMP-001",
+            "full_name": "Dual Model Compare Patient",
+            "date_of_birth": "1982-09-10",
+            "sex": "M",
+        },
+    )
+    assert patient_res.status_code == 201
+    patient_id = patient_res.json()["id"]
+
+    upload_res = integration_client.post(
+        "/api/v1/xrays/upload",
+        headers=headers,
+        data={"patient_id": patient_id, "view_position": "PA"},
+        files={"file": ("compare_xray.png", make_synthetic_png_bytes(300, 240), "image/png")},
+    )
+    assert upload_res.status_code == 201
+    xray_id = upload_res.json()["id"]
+
+    # Explicit single-model Swin-T prediction via model_architecture selector
+    swin_res = integration_client.post(
+        "/api/v1/predictions",
+        headers=headers,
+        json={"xray_image_id": xray_id, "model_architecture": "swin_t"},
+    )
+    assert swin_res.status_code == 201
+    swin_pred = swin_res.json()
+    assert "swin_t" in swin_pred["model_version"].lower()
+    assert len(swin_pred["results"]) == 14
+
+    # Architecture-matched Grad-CAM on Swin prediction must target Swin layer
+    swin_cam_res = integration_client.post(
+        f"/api/v1/predictions/{swin_pred['id']}/explanations",
+        headers=headers,
+        json={"disease_label": "Cardiomegaly"},
+    )
+    assert swin_cam_res.status_code == 201
+    assert swin_cam_res.json()["target_layer"] == "backbone.features_norm_permuted"
+
+    # Invalid architecture must fail validation loudly (422)
+    bad_arch = integration_client.post(
+        "/api/v1/predictions",
+        headers=headers,
+        json={"xray_image_id": xray_id, "model_architecture": "resnet50"},
+    )
+    assert bad_arch.status_code == 422
+
+    # Dual-model comparison endpoint must execute both architectures cleanly
+    cmp_res = integration_client.post(
+        "/api/v1/predictions/compare",
+        headers=headers,
+        json={"xray_image_id": xray_id},
+    )
+    assert cmp_res.status_code == 201
+    cmp_data = cmp_res.json()
+    assert cmp_data["densenet121"]["available"] is True
+    assert cmp_data["swin_t"]["available"] is True
+    dense_cmp = cmp_data["densenet121"]["prediction"]
+    swin_cmp = cmp_data["swin_t"]["prediction"]
+    assert "densenet121" in dense_cmp["model_version"].lower()
+    assert "swin_t" in swin_cmp["model_version"].lower()
+    assert isinstance(cmp_data["top_agreement"], bool)
+    assert isinstance(cmp_data["positive_label_overlap"], list)
+
+
+def test_real_dual_checkpoints_strict_compare_and_partial_availability(
+    tmp_path: Path,
+    test_settings: Settings,
+    db_session: Session,
+    test_storage: PrivateStorageService,
+    clinician_account: tuple[User, str],
+) -> None:
+    dense_ckpt = PROJECT_ROOT / "backend" / "ml" / "checkpoints" / "densenet121_full_unweighted.pt"
+    swin_ckpt = PROJECT_ROOT / "backend" / "ml" / "checkpoints" / "swin_t_full_unweighted.pt"
+    if not dense_ckpt.exists() or not swin_ckpt.exists():
+        pytest.skip("Real DenseNet-121 and Swin-T checkpoints required for strict dual test.")
+
+    dual_settings = test_settings.model_copy(
+        update={
+            "MODEL_RUNTIME_MODE": "strict",
+            "MODEL_CHECKPOINT_PATH": str(dense_ckpt),
+            "SWIN_CHECKPOINT_PATH": str(swin_ckpt),
+            "MODEL_DEVICE": "auto",
+        }
+    )
+    app = create_app(custom_settings=dual_settings)
+    engine = InferenceEngine(dual_settings)
+
+    def _override_db() -> Generator[Session]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: dual_settings
+    app.dependency_overrides[get_storage_service] = lambda: test_storage
+    app.dependency_overrides[get_inference_engine] = lambda: engine
+
+    user, pw = clinician_account
+    with TestClient(app) as client:
+        headers = _auth_headers(client, user.email, pw)
+
+        status_res = client.get("/api/v1/models/status", headers=headers)
+        assert status_res.status_code == 200
+        models_json = status_res.json()
+        assert models_json["primary_model"]["parameter_count"] == 6_968_206
+        assert models_json["primary_model"]["best_epoch"] == 4
+        assert models_json["comparison_model"]["parameter_count"] == 27_530_120
+        assert models_json["comparison_model"]["best_epoch"] == 8
+        assert models_json["comparison_model"]["is_trained"] is True
+
+        p_res = client.post(
+            "/api/v1/patients",
+            headers=headers,
+            json={
+                "mrn": "SYN-DUAL-STRICT-01",
+                "full_name": "Strict Dual Model Patient",
+                "date_of_birth": "1975-03-11",
+                "sex": "F",
+            },
+        )
+        assert p_res.status_code == 201
+        xray_res = client.post(
+            "/api/v1/xrays/upload",
+            headers=headers,
+            data={"patient_id": p_res.json()["id"], "view_position": "AP"},
+            files={"file": ("dual_strict.png", make_synthetic_png_bytes(280, 256), "image/png")},
+        )
+        assert xray_res.status_code == 201
+        xray_id = xray_res.json()["id"]
+
+        cmp_res = client.post(
+            "/api/v1/predictions/compare",
+            headers=headers,
+            json={"xray_image_id": xray_id},
+        )
+        assert cmp_res.status_code == 201
+        cmp_data = cmp_res.json()
+        assert cmp_data["densenet121"]["available"] is True
+        assert cmp_data["swin_t"]["available"] is True
+        dense_pred_id = cmp_data["densenet121"]["prediction"]["id"]
+        swin_pred_id = cmp_data["swin_t"]["prediction"]["id"]
+
+        # Verify Grad-CAM routes each prediction strictly to its generating architecture
+        d_cam = client.post(
+            f"/api/v1/predictions/{dense_pred_id}/explanations",
+            headers=headers,
+            json={"disease_label": "Cardiomegaly"},
+        )
+        s_cam = client.post(
+            f"/api/v1/predictions/{swin_pred_id}/explanations",
+            headers=headers,
+            json={"disease_label": "Cardiomegaly"},
+        )
+        assert d_cam.status_code == 201
+        assert s_cam.status_code == 201
+        assert d_cam.json()["target_layer"] == "features.norm5_post_relu"
+        assert s_cam.json()["target_layer"] == "backbone.features_norm_permuted"
+
+    # Partial strict-mode compare: Swin checkpoint absent must report swin_t unavailable without fallback
+    partial_settings = dual_settings.model_copy(
+        update={"SWIN_CHECKPOINT_PATH": str(tmp_path / "missing_swin.pt")}
+    )
+    app_partial = create_app(custom_settings=partial_settings)
+    engine_partial = InferenceEngine(partial_settings)
+    app_partial.dependency_overrides[get_db] = _override_db
+    app_partial.dependency_overrides[get_settings] = lambda: partial_settings
+    app_partial.dependency_overrides[get_storage_service] = lambda: test_storage
+    app_partial.dependency_overrides[get_inference_engine] = lambda: engine_partial
+
+    with TestClient(app_partial) as client_partial:
+        headers_p = _auth_headers(client_partial, user.email, pw)
+        # Re-use existing patient/xray is isolated by session, create cleanly
+        p2 = client_partial.post(
+            "/api/v1/patients",
+            headers=headers_p,
+            json={
+                "mrn": "SYN-DUAL-PARTIAL-01",
+                "full_name": "Partial Compare Patient",
+                "date_of_birth": "1978-08-22",
+                "sex": "M",
+            },
+        )
+        x2 = client_partial.post(
+            "/api/v1/xrays/upload",
+            headers=headers_p,
+            data={"patient_id": p2.json()["id"], "view_position": "PA"},
+            files={"file": ("partial.png", make_synthetic_png_bytes(256, 256), "image/png")},
+        )
+        partial_cmp = client_partial.post(
+            "/api/v1/predictions/compare",
+            headers=headers_p,
+            json={"xray_image_id": x2.json()["id"]},
+        )
+        assert partial_cmp.status_code == 201
+        pdata = partial_cmp.json()
+        assert pdata["densenet121"]["available"] is True
+        assert pdata["densenet121"]["prediction"] is not None
+        assert pdata["swin_t"]["available"] is False
+        assert pdata["swin_t"]["prediction"] is None
+        assert pdata["swin_t"]["status_code"] == "UNAVAILABLE_NO_TRAINED_CHECKPOINT"
+        assert pdata["top_agreement"] is None

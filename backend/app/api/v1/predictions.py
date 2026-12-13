@@ -18,12 +18,15 @@ from app.db.models import User, UserRole
 from app.db.session import get_db
 from app.ml.inference_service import InferenceEngine
 from app.schemas.prediction import (
+    PredictionCompareRequest,
+    PredictionCompareResponse,
     PredictionCreateRequest,
     PredictionResponse,
     PredictionResultItem,
     PredictionStatusResponse,
 )
 from app.services.prediction_service import (
+    compare_predictions_for_xray,
     create_prediction,
     get_prediction_or_404,
     serialize_prediction,
@@ -52,8 +55,30 @@ def run_prediction(
         settings=settings,
         current_user=current_user,
         ip_address=ip_address,
+        model_architecture=payload.model_architecture,
     )
     return serialize_prediction(prediction)
+
+
+@router.post("/compare", response_model=PredictionCompareResponse, status_code=status.HTTP_201_CREATED)
+def compare_models(
+    payload: PredictionCompareRequest,
+    current_user: User = Depends(CLINICAL_USERS),
+    db: Session = Depends(get_db),
+    storage: PrivateStorageService = Depends(get_storage_service),
+    inference_engine: InferenceEngine = Depends(get_inference_engine),
+    settings: Settings = Depends(get_settings),
+    ip_address: str | None = Depends(get_client_ip),
+) -> PredictionCompareResponse:
+    return compare_predictions_for_xray(
+        db,
+        xray_image_id=payload.xray_image_id,
+        storage=storage,
+        inference_engine=inference_engine,
+        settings=settings,
+        current_user=current_user,
+        ip_address=ip_address,
+    )
 
 
 @router.get("/{prediction_id}", response_model=PredictionResponse)
