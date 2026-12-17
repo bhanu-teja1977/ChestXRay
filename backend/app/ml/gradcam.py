@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from io import BytesIO
+from typing import TYPE_CHECKING
 
-import cv2
 import numpy as np
-import torch
-import torch.nn.functional as F
 from PIL import Image
 
 from app.core.exceptions import ValidationError
-from app.ml.models import DenseNet121CXR, SwinTransformerCXR
+
+if TYPE_CHECKING:
+    import torch
+
+    from app.ml.models import DenseNet121CXR, SwinTransformerCXR
 
 
 @dataclass
@@ -42,6 +44,10 @@ class GradCAMGenerator:
         disease_label: str,
         alpha: float = 0.45,
     ) -> GradCAMOutput:
+        import cv2
+        import torch
+        import torch.nn.functional as F
+
         if input_tensor.ndim != 4 or input_tensor.shape[0] != 1:
             raise ValidationError("Grad-CAM expects input tensor of shape [1, C, H, W].")
 

@@ -187,3 +187,70 @@ def test_readiness_endpoint_returns_503_when_strict_checkpoints_missing(tmp_path
         assert res_ready.status_code == 503
     test_engine.dispose()
 
+
+def test_serverless_fallback_without_torch_reports_degraded_and_rejects_inference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api.deps import get_inference_engine
+    from app.core.config import get_settings
+    from app.core.exceptions import ModelUnavailableError
+    from app.db.session import get_db
+    from app.main import create_app
+    from app.ml import checkpoint_loader
+    from app.ml.inference_service import InferenceEngine
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    monkeypatch.setattr(checkpoint_loader, "is_ml_runtime_available", lambda: False)
+
+    db_file = tmp_path / "serverless_test.db"
+    test_engine = create_engine(
+        f"sqlite:///{db_file.as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    TestSession = sessionmaker(bind=test_engine, autocommit=False, autoflush=False)
+
+    test_settings = Settings(
+        ENVIRONMENT="production",
+        DEBUG=False,
+        DATABASE_URL=f"sqlite:///{db_file.as_posix()}",
+        JWT_SECRET_KEY=secrets.token_urlsafe(48),
+        CORS_ORIGINS="https://cxr.vercel.app",
+        MODEL_RUNTIME_MODE="strict",
+        REQUIRE_CHECKPOINTS_FOR_READY=False,
+    )
+    engine = InferenceEngine(test_settings)
+    app = create_app(test_settings)
+    app.dependency_overrides[get_settings] = lambda: test_settings
+    app.dependency_overrides[get_inference_engine] = lambda: engine
+
+    def _override_db():
+        db = TestSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = _override_db
+
+    with TestClient(app) as client:
+        res_health = client.get("/api/v1/health")
+        assert res_health.status_code == 200
+        body = res_health.json()
+        assert body["status"] == "degraded"
+        assert body["inference_available"] is False
+        assert body["comparison_inference_available"] is False
+        assert client.get("/api/v1/health/ready").status_code == 503
+
+    with pytest.raises(ModelUnavailableError):
+        engine.run_prediction(b"raw", "png", model_architecture="densenet121")
+    with pytest.raises(ModelUnavailableError):
+        engine.run_gradcam(
+            raw_bytes=b"raw",
+            file_format="png",
+            disease_label="Cardiomegaly",
+            model_architecture="swin_t",
+        )
+    test_engine.dispose()
+

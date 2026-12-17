@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 from io import BytesIO
-from typing import cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pydicom
-import torch
 from PIL import Image, ImageOps, UnidentifiedImageError
-from torchvision import transforms
-from torchvision.transforms import InterpolationMode
-from torchvision.transforms import functional as TF
 
 from app.core.exceptions import InvalidImageError
 from app.ml.constants import IMAGENET_MEAN, IMAGENET_STD, INPUT_IMAGE_SIZE
+
+if TYPE_CHECKING:
+    import torch
+    from torchvision import transforms
 
 MIN_DIMENSION = 32
 MAX_DIMENSION = 16384
@@ -26,7 +26,7 @@ class ResizeWithPad:
     def __init__(
         self,
         target_size: tuple[int, int] = INPUT_IMAGE_SIZE,
-        interpolation: InterpolationMode = InterpolationMode.BILINEAR,
+        interpolation: Any = None,
         fill: int = 0,
     ) -> None:
         self.target_height, self.target_width = target_size
@@ -34,6 +34,9 @@ class ResizeWithPad:
         self.fill = fill
 
     def __call__(self, img: Image.Image) -> Image.Image:
+        from torchvision.transforms import InterpolationMode
+        from torchvision.transforms import functional as TF
+
         orig_w, orig_h = img.size
         if orig_w <= 0 or orig_h <= 0:
             raise InvalidImageError("Image dimensions must be positive.")
@@ -42,7 +45,8 @@ class ResizeWithPad:
         new_w = max(1, min(self.target_width, round(orig_w * scale)))
         new_h = max(1, min(self.target_height, round(orig_h * scale)))
 
-        resized = TF.resize(img, [new_h, new_w], interpolation=self.interpolation)
+        interp = self.interpolation if self.interpolation is not None else InterpolationMode.BILINEAR
+        resized = TF.resize(img, [new_h, new_w], interpolation=interp)
         pad_left = (self.target_width - new_w) // 2
         pad_right = self.target_width - new_w - pad_left
         pad_top = (self.target_height - new_h) // 2
@@ -54,6 +58,9 @@ def build_inference_transform(
     input_size: tuple[int, int] = INPUT_IMAGE_SIZE,
 ) -> transforms.Compose:
     """Return deterministic aspect-ratio-preserving inference preprocessing transform."""
+    from torchvision import transforms
+    from torchvision.transforms import InterpolationMode
+
     return transforms.Compose(
         [
             ResizeWithPad(target_size=input_size, interpolation=InterpolationMode.BILINEAR, fill=0),
@@ -70,6 +77,9 @@ def build_training_transform(
     rotation_degrees: float = 5.0,
 ) -> transforms.Compose:
     """Return training transform preserving laterality (no flip by default) and aspect ratio."""
+    from torchvision import transforms
+    from torchvision.transforms import InterpolationMode
+
     ops: list[object] = [
         ResizeWithPad(target_size=input_size, interpolation=InterpolationMode.BILINEAR, fill=0),
     ]
@@ -175,6 +185,8 @@ def preprocess_image_bytes(
     input_size: tuple[int, int] = INPUT_IMAGE_SIZE,
 ) -> tuple[torch.Tensor, Image.Image, str]:
     """Decode and transform image bytes into `[1, 3, H, W]` tensor plus original RGB PIL image."""
+    import torch
+
     rgb_image, original_mode = decode_xray_to_rgb(raw_bytes, file_format)
     transform = build_inference_transform(input_size=input_size)
     tensor = transform(rgb_image).unsqueeze(0).contiguous()

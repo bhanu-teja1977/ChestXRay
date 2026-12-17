@@ -76,6 +76,13 @@ export function XrayUploadPage() {
 
   const activeSingleStatus =
     selectedMode === 'swin_t' ? comparisonStatus : primaryStatus
+  const analysisUnavailable =
+    selectedMode === 'compare'
+      ? Boolean(
+          (primaryStatus && !primaryStatus.inference_available) ||
+            (comparisonStatus && !comparisonStatus.inference_available),
+        )
+      : Boolean(activeSingleStatus && !activeSingleStatus.inference_available)
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     setError(null)
@@ -212,15 +219,27 @@ export function XrayUploadPage() {
         </Link>
       </div>
 
-      {activeSingleStatus && !activeSingleStatus.inference_available && selectedMode !== 'compare' && (
+      {analysisUnavailable && (
         <div
           role="alert"
           className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900"
         >
           <p className="font-semibold">
-            AI Inference Currently Unavailable ({activeSingleStatus.status_code})
+            AI Inference Currently Unavailable (
+            {selectedMode === 'compare'
+              ? primaryStatus && !primaryStatus.inference_available
+                ? primaryStatus.status_code
+                : comparisonStatus?.status_code
+              : activeSingleStatus?.status_code}
+            )
           </p>
-          <p className="mt-1 text-xs">{activeSingleStatus.message}</p>
+          <p className="mt-1 text-xs">
+            {selectedMode === 'compare'
+              ? primaryStatus && !primaryStatus.inference_available
+                ? primaryStatus.message
+                : comparisonStatus?.message
+              : activeSingleStatus?.message}
+          </p>
         </div>
       )}
 
@@ -521,14 +540,19 @@ export function XrayUploadPage() {
               <button
                 type="button"
                 data-testid="start-analysis-button"
-                disabled={analyzing}
+                disabled={analyzing || analysisUnavailable}
                 onClick={handleStartAnalysis}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {analyzing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Processing AI Analysis...
+                  </>
+                ) : analysisUnavailable ? (
+                  <>
+                    <AlertCircle className="h-4 w-4" />
+                    AI Inference Unavailable
                   </>
                 ) : (
                   <>

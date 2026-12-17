@@ -6,8 +6,6 @@ import threading
 import time
 from dataclasses import dataclass
 
-import torch
-
 from app.core.config import Settings
 from app.core.exceptions import ModelUnavailableError, ValidationError
 from app.ml.checkpoint_loader import (
@@ -124,6 +122,8 @@ class InferenceEngine:
         status = loaded.status
         if not status.inference_available or loaded.model is None:
             raise ModelUnavailableError(status.message)
+
+        import torch
 
         tensor, _, _ = preprocess_image_bytes(raw_bytes, file_format)
         device = resolve_torch_device(self.settings.MODEL_DEVICE)

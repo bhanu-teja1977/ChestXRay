@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
-
-import torch
+from typing import TYPE_CHECKING, Any, Literal
 
 from app.core.config import Settings
 from app.ml.constants import (
@@ -18,9 +17,21 @@ from app.ml.constants import (
     NIH14_LABELS,
     default_thresholds,
 )
-from app.ml.models import DenseNet121CXR, SwinTransformerCXR
+
+if TYPE_CHECKING:
+    import torch
+
+    from app.ml.models import DenseNet121CXR, SwinTransformerCXR
 
 ModelArchitecture = Literal["densenet121", "swin_t"]
+
+
+def is_ml_runtime_available() -> bool:
+    """Return True when PyTorch and torchvision are importable in this runtime."""
+    return (
+        importlib.util.find_spec("torch") is not None
+        and importlib.util.find_spec("torchvision") is not None
+    )
 
 
 @dataclass
@@ -115,6 +126,8 @@ def _validate_preprocessing_metadata(payload: dict[str, Any]) -> None:
 
 def resolve_torch_device(device_spec: str) -> torch.device:
     """Resolve configured inference device ('auto', 'cpu', 'cuda', or 'cuda:<idx>')."""
+    import torch
+
     normalized = (device_spec or "auto").strip().lower()
     if normalized == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -132,6 +145,8 @@ def _load_verified_checkpoint(
     device: torch.device,
     default_threshold: float,
 ) -> tuple[dict[str, Any], dict[str, float]]:
+    import torch
+
     payload = torch.load(checkpoint_path, map_location=device, weights_only=False)
     if not isinstance(payload, dict) or "state_dict" not in payload:
         raise ValueError("Checkpoint file does not match required dictionary format with state_dict.")
@@ -166,6 +181,10 @@ def _init_deterministic_test_double(
     architecture: ModelArchitecture,
     device: torch.device,
 ) -> DenseNet121CXR | SwinTransformerCXR:
+    import torch
+
+    from app.ml.models import DenseNet121CXR, SwinTransformerCXR
+
     gen = torch.Generator(device="cpu").manual_seed(42)
     model: DenseNet121CXR | SwinTransformerCXR = (
         DenseNet121CXR(num_classes=len(CXR_LABELS), use_imagenet_init=False)
@@ -197,6 +216,42 @@ def _init_deterministic_test_double(
 
 def load_model(settings: Settings, architecture: ModelArchitecture) -> LoadedModel:
     """Load DenseNet-121 or Swin-T respecting strict vs integration_test mode."""
+    if not is_ml_runtime_available():
+        display_name = "DenseNet-121" if architecture == "densenet121" else "Swin Transformer (swin_t)"
+        ckpt_path = (
+            settings.resolved_densenet_checkpoint
+            if architecture == "densenet121"
+            else settings.resolved_swin_checkpoint
+        )
+        return LoadedModel(
+            model=None,
+            status=ModelRuntimeStatus(
+                model_name=display_name,
+                architecture=architecture,
+                model_version="unavailable",
+                runtime_mode=settings.MODEL_RUNTIME_MODE,
+                inference_available=False,
+                is_trained=False,
+                is_mock_or_test_mode=False,
+                pretrained_backbone_only=False,
+                checkpoint_exists=ckpt_path.exists(),
+                training_dataset=None,
+                status_code="UNAVAILABLE_ML_RUNTIME",
+                message=(
+                    f"{display_name} PyTorch runtime is unavailable in this zero-cost serverless "
+                    "deployment (PyTorch + dual checkpoints exceed serverless bundle/RAM limits). "
+                    "Attach a >= 2 GB Docker/ARM64 worker (see deploy/oci/) to enable AI scoring."
+                ),
+                instructions=(
+                    "Run the backend container with PyTorch dependencies and verified checkpoints "
+                    "(see Dockerfile and deploy/oci/docker-compose.oci.yml)."
+                ),
+                thresholds=default_thresholds(settings.DEFAULT_CLASSIFICATION_THRESHOLD),
+            ),
+        )
+
+    import torch
+
     with torch.inference_mode(mode=False):
         return _load_model_impl(settings, architecture)
 
@@ -235,6 +290,8 @@ def _load_model_impl(settings: Settings, architecture: ModelArchitecture) -> Loa
                 default_threshold=settings.DEFAULT_CLASSIFICATION_THRESHOLD,
             )
             labels = list(payload.get("labels") or CXR_LABELS)
+            from app.ml.models import DenseNet121CXR, SwinTransformerCXR
+
             model: DenseNet121CXR | SwinTransformerCXR = (
                 DenseNet121CXR(num_classes=len(labels), use_imagenet_init=False)
                 if architecture == "densenet121"
