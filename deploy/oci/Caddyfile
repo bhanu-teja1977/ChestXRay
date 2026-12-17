@@ -1,0 +1,23 @@
+{$API_DOMAIN} {
+	encode gzip
+
+	request_body {
+		max_size 25MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy backend:7860 {
+		transport http {
+			dial_timeout 10s
+			read_timeout 180s
+			write_timeout 180s
+		}
+	}
+}

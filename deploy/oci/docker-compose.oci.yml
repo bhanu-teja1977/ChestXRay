@@ -1,0 +1,56 @@
+services:
+  backend:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.oci
+    environment:
+      PORT: 7860
+      ENVIRONMENT: production
+      DEBUG: "false"
+      MODEL_RUNTIME_MODE: strict
+      MODEL_DEVICE: cpu
+      MODEL_CHECKPOINT_PATH: /app/backend/ml/checkpoints/densenet121_full_unweighted.pt
+      SWIN_CHECKPOINT_PATH: /app/backend/ml/checkpoints/swin_t_full_unweighted.pt
+      REQUIRE_CHECKPOINTS_FOR_READY: "true"
+      CHECKPOINT_BOOTSTRAP_ENABLED: "true"
+    volumes:
+      - cxr_checkpoints:/app/backend/ml/checkpoints
+      - cxr_local_fallback:/app/backend/storage
+    expose:
+      - "7860"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/api/v1/health/ready', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  cxr_checkpoints:
+  cxr_local_fallback:
+  caddy_data:
+  caddy_config:
