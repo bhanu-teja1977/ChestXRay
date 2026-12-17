@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_client_ip, get_storage_service, require_roles
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import enforce_rate_limit
 from app.db.models import User, UserRole
 from app.db.session import get_db
 from app.schemas.xray import XrayImageResponse
@@ -38,6 +39,12 @@ async def upload_xray(
     settings: Settings = Depends(get_settings),
     ip_address: str | None = Depends(get_client_ip),
 ) -> XrayImageResponse:
+    if settings.RATE_LIMIT_ENABLED:
+        enforce_rate_limit(
+            scope="xray_upload",
+            identifier=f"{current_user.id}:{ip_address or 'unknown'}",
+            max_requests=settings.RATE_LIMIT_UPLOAD_PER_MINUTE,
+        )
     raw_bytes = await file.read()
     record = upload_xray_image(
         db,

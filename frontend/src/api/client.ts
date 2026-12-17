@@ -22,7 +22,9 @@ import type {
 const ACCESS_TOKEN_KEY = 'cxr_access_token'
 const REFRESH_TOKEN_KEY = 'cxr_refresh_token'
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || ''
+export const API_BASE_URL = (
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) || ''
+).replace(/\/+$/, '')
 const API_V1 = `${API_BASE_URL}/api/v1`
 
 export class ApiError extends Error {

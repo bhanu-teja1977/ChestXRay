@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: cxr-intelligence-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: standard # >=2 GB RAM required to hold DenseNet-121 + Swin-Tiny + Grad-CAM (~1.05 GB private RAM)
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: MODEL_RUNTIME_MODE
+        value: strict
+      - key: MODEL_DEVICE
+        value: cpu
+      - key: REQUIRE_CHECKPOINTS_FOR_READY
+        value: "true"
+      - key: CHECKPOINT_BOOTSTRAP_ENABLED
+        value: "true"
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: cxr-private-storage
+      - key: DENSENET_CHECKPOINT_URL
+        sync: false
+      - key: SWIN_CHECKPOINT_URL
+        sync: false
+      - key: CHECKPOINT_DOWNLOAD_TOKEN
+        sync: false

@@ -59,3 +59,8 @@ class InvalidImageError(DomainError):
 class ModelUnavailableError(DomainError):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     error_code = "MODEL_UNAVAILABLE"
+
+
+class RateLimitError(DomainError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    error_code = "RATE_LIMIT_EXCEEDED"

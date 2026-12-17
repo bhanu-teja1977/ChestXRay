@@ -29,7 +29,13 @@ def get_inference_engine() -> InferenceEngine:
 
 
 def get_storage_service(settings: Settings = Depends(get_settings)) -> PrivateStorageService:
-    return PrivateStorageService(settings.resolved_storage_root)
+    return PrivateStorageService(
+        settings.resolved_storage_root,
+        backend=settings.STORAGE_BACKEND,
+        supabase_url=settings.SUPABASE_URL,
+        supabase_service_key=settings.SUPABASE_SERVICE_ROLE_KEY,
+        supabase_bucket=settings.SUPABASE_STORAGE_BUCKET,
+    )
 
 
 def get_client_ip(request: Request) -> str | None:

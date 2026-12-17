@@ -38,12 +38,57 @@ def health_check(
             detail="Database connectivity check failed.",
         ) from exc
 
-    model_status = inference_engine.get_primary_status()
+    primary_status = inference_engine.get_primary_status()
+    comparison_status = inference_engine.get_comparison_status()
+    if settings.REQUIRE_CHECKPOINTS_FOR_READY and not primary_status.inference_available:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=primary_status.message,
+        )
+
     return {
-        "status": "ok",
+        "status": "ok" if primary_status.inference_available else "degraded",
         "database": "connected",
         "environment": settings.ENVIRONMENT,
+        "storage_backend": settings.STORAGE_BACKEND,
         "model_runtime_mode": settings.MODEL_RUNTIME_MODE,
-        "inference_available": model_status.inference_available,
-        "is_trained_model": model_status.is_trained,
+        "inference_available": primary_status.inference_available,
+        "is_trained_model": primary_status.is_trained,
+        "comparison_inference_available": comparison_status.inference_available,
+        "comparison_is_trained_model": comparison_status.is_trained,
+    }
+
+
+@api_router.get("/health/ready", tags=["Health"])
+def readiness_check(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    inference_engine: InferenceEngine = Depends(get_inference_engine),
+) -> dict[str, object]:
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database readiness check failed.",
+        ) from exc
+
+    primary_status = inference_engine.get_primary_status()
+    comparison_status = inference_engine.get_comparison_status()
+    if not primary_status.inference_available:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=primary_status.message,
+        )
+    if settings.REQUIRE_CHECKPOINTS_FOR_READY and not comparison_status.inference_available:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=comparison_status.message,
+        )
+    return {
+        "status": "ready",
+        "database": "connected",
+        "storage_backend": settings.STORAGE_BACKEND,
+        "densenet121": primary_status.status_code,
+        "swin_t": comparison_status.status_code,
     }

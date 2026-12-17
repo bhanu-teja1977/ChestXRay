@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cxr_platform
+      POSTGRES_USER: cxr_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cxr_local_compose_pw}
+    volumes:
+      - cxr_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cxr_user -d cxr_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 8000
+      ENVIRONMENT: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+psycopg2://cxr_user:${POSTGRES_PASSWORD:-cxr_local_compose_pw}@postgres:5432/cxr_platform
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      CORS_ORIGINS: http://localhost:4173,http://127.0.0.1:4173
+      STORAGE_BACKEND: local
+      STORAGE_ROOT: /app/backend/storage
+      MODEL_RUNTIME_MODE: ${MODEL_RUNTIME_MODE:-strict}
+      MODEL_CHECKPOINT_PATH: /app/backend/ml/checkpoints/densenet121_full_unweighted.pt
+      SWIN_CHECKPOINT_PATH: /app/backend/ml/checkpoints/swin_t_full_unweighted.pt
+      MODEL_DEVICE: cpu
+      REQUIRE_CHECKPOINTS_FOR_READY: ${REQUIRE_CHECKPOINTS_FOR_READY:-true}
+    volumes:
+      - cxr_private_storage:/app/backend/storage
+      - ./backend/ml/checkpoints:/app/backend/ml/checkpoints:ro
+    ports:
+      - "8000:8000"
+
+volumes:
+  cxr_pg_data:
+  cxr_private_storage:

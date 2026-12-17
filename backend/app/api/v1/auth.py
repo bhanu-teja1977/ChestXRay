@@ -14,6 +14,7 @@ from app.api.deps import (
     require_roles,
 )
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import enforce_rate_limit
 from app.db.models import User, UserRole
 from app.db.session import get_db
 from app.schemas.auth import (
@@ -42,6 +43,12 @@ def login(
     settings: Settings = Depends(get_settings),
     ip_address: str | None = Depends(get_client_ip),
 ) -> TokenResponse:
+    if settings.RATE_LIMIT_ENABLED:
+        enforce_rate_limit(
+            scope="auth_login",
+            identifier=ip_address or "unknown",
+            max_requests=settings.RATE_LIMIT_AUTH_PER_MINUTE,
+        )
     return authenticate_user(
         db,
         email=payload.email,
@@ -58,6 +65,12 @@ def refresh(
     settings: Settings = Depends(get_settings),
     ip_address: str | None = Depends(get_client_ip),
 ) -> TokenResponse:
+    if settings.RATE_LIMIT_ENABLED:
+        enforce_rate_limit(
+            scope="auth_refresh",
+            identifier=ip_address or "unknown",
+            max_requests=settings.RATE_LIMIT_AUTH_PER_MINUTE,
+        )
     return refresh_user_tokens(
         db,
         refresh_token=payload.refresh_token,
