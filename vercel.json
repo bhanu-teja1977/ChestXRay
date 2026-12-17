@@ -5,7 +5,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "excludeFiles": "{frontend/**,deploy/**,docs/**,scripts/**,backend/tests/**,backend/ml/checkpoints/**,backend/storage/**,backend/.venv/**,Internship_Review_II_Presentation/**}"
+      "excludeFiles": "{frontend/**,deploy/**,docs/**,scripts/**,backend/tests/**,backend/ml/checkpoints/**,backend/storage/**,backend/.venv/**,Internship_Review_II_Presentation/**,artifacts/exp_a/**,artifacts/exp_b/**,artifacts/plots/**,artifacts/smoke_test/**}"
     }
   },
   "rewrites": [
